@@ -1,0 +1,56 @@
+//@version=6
+// EMA Crossover (from Strategy Lab)
+// Buys when the fast average crosses above the slow average, shorts when it crosses below.
+// Use it on a 1 day or 1 hour chart, for example SPY, QQQ or GLD.
+// Results can differ slightly from the app: TradingView uses its own prices, and tests one symbol at a time
+// with the whole account, while the app shares one account between all symbols.
+// TradingView trades whole shares only for stocks and funds, while the app also trades parts of a share. With 1000 dollars
+// an expensive symbol such as SPY may show few or no trades: raise "Initial capital" in Settings > Properties
+// (for example to 100000) and compare the percentages. This is a test only and places no real orders.
+strategy("EMA Crossover (Strategy Lab)", overlay = true, initial_capital = 1000, commission_type = strategy.commission.percent, commission_value = 0.1, pyramiding = 0, margin_long = 0, margin_short = 0)
+
+// Settings
+int fastLen = input.int(9, "Fast average (bars)", minval = 3, maxval = 50)
+int slowLen = input.int(21, "Slow average (bars)", minval = 10, maxval = 200)
+int atrLen = input.int(14, "Normal range: bars to average (ATR)", minval = 5, maxval = 50)
+float stopAtr = input.float(2.0, "Stop-loss distance (x normal range)", minval = 0.5, maxval = 6.0, step = 0.5)
+float targetAtr = input.float(4.0, "Profit target distance (x normal range)", minval = 0.5, maxval = 12.0, step = 0.5)
+float riskPercent = input.float(1.0, "Most to lose per trade (% of account)", minval = 0.1, maxval = 1.0, step = 0.1)
+float feePercent = 0.1
+
+// Indicators
+float fastAvg = ta.ema(close, fastLen)
+float slowAvg = ta.ema(close, slowLen)
+float atrValue = ta.atr(atrLen)
+bool crossUp = ta.crossover(fastAvg, slowAvg)
+bool crossDown = ta.crossunder(fastAvg, slowAvg)
+
+// Position wanted: 1 = long, -1 = short, 0 = none.
+// After a stop or target exit this stays the same, so there is no new trade until the next cross.
+var int want = 0
+if crossUp
+    want := 1
+else if crossDown
+    want := -1
+int before = nz(want[1], 0)
+
+// Size: a stop-out including both fees loses the chosen percent. Never more than the account can pay for.
+float stopDistance = stopAtr * atrValue
+float targetDistance = targetAtr * atrValue
+float lossPerShare = stopDistance + close * 2 * feePercent / 100
+float riskQty = strategy.equity * riskPercent / 100 / lossPerShare
+float maxQty = strategy.equity / close
+float qty = math.min(riskQty, maxQty)
+float stopTicks = stopDistance / syminfo.mintick
+float targetTicks = targetDistance / syminfo.mintick
+
+// Orders are filled at the open of the next bar
+if want == 1 and before != 1 and qty > 0
+    strategy.entry("Long", strategy.long, qty = qty)
+    strategy.exit("Exit long", from_entry = "Long", loss = stopTicks, profit = targetTicks)
+if want == -1 and before != -1 and qty > 0
+    strategy.entry("Short", strategy.short, qty = qty)
+    strategy.exit("Exit short", from_entry = "Short", loss = stopTicks, profit = targetTicks)
+
+plot(fastAvg, "Fast average", color = color.blue)
+plot(slowAvg, "Slow average", color = color.orange)

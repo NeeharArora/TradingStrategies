@@ -1,0 +1,82 @@
+//@version=6
+// Opening Range Breakout (from Strategy Lab)
+// Trades in the direction the price breaks out of the first 30 minutes of the day. Never holds overnight.
+// Use it on a 5 minute or 15 minute chart of a US stock or fund, for example SPY or QQQ, with regular trading hours only.
+// Results can differ slightly from the app: TradingView uses its own prices, and tests one symbol at a time
+// with the whole account, while the app shares one account between all symbols.
+// TradingView trades whole shares only for stocks and funds, while the app also trades parts of a share. With 1000 dollars
+// an expensive symbol such as SPY may show few or no trades: raise "Initial capital" in Settings > Properties
+// (for example to 100000) and compare the percentages. This is a test only and places no real orders.
+strategy("Opening Range Breakout (Strategy Lab)", overlay = true, initial_capital = 1000, commission_type = strategy.commission.percent, commission_value = 0.1, pyramiding = 0, margin_long = 0, margin_short = 0)
+
+// Settings
+int rangeMinutes = input.int(30, "Opening range (minutes)", minval = 15, maxval = 60, step = 15)
+int lastEntryHour = input.int(12, "No new trades after (hour, New York time)", minval = 11, maxval = 15)
+float stopRanges = input.float(1.0, "Stop-loss distance (x opening range)", minval = 0.25, maxval = 3.0, step = 0.25)
+float targetRanges = input.float(2.0, "Profit target distance (x opening range)", minval = 0.5, maxval = 6.0, step = 0.5)
+float riskPercent = input.float(1.0, "Most to lose per trade (% of account)", minval = 0.1, maxval = 1.0, step = 0.1)
+float feePercent = 0.1
+
+// Time of day in New York. The market opens at 9:30, which is minute 570, and closes 390 minutes later.
+string zone = "America/New_York"
+int nyHour = hour(time, zone)
+int nyMinute = minute(time, zone)
+int nyDay = dayofmonth(time, zone)
+int sinceOpen = nyHour * 60 + nyMinute - 570
+bool newDay = nyDay != nz(nyDay[1], 0)
+bool lastBar = session.islastbar_regular or sinceOpen + timeframe.multiplier >= 390
+
+// Opening range and today's average price
+var float rangeHigh = na
+var float rangeLow = na
+if newDay
+    rangeHigh := na
+    rangeLow := na
+if sinceOpen >= 0 and sinceOpen < rangeMinutes
+    rangeHigh := na(rangeHigh) ? high : math.max(rangeHigh, high)
+    rangeLow := na(rangeLow) ? low : math.min(rangeLow, low)
+float averagePrice = ta.vwap(hlc3)
+bool canStart = sinceOpen >= rangeMinutes and nyHour < lastEntryHour
+bool breakUp = canStart and close > rangeHigh and close > averagePrice
+bool breakDown = canStart and close < rangeLow and close < averagePrice
+
+// Position wanted: 1 = long, -1 = short, 0 = none. At most one buy and one short per day.
+var int want = 0
+var bool longDone = false
+var bool shortDone = false
+if newDay
+    want := 0
+    longDone := false
+    shortDone := false
+if breakUp and not longDone
+    want := 1
+    longDone := true
+else if breakDown and not shortDone
+    want := -1
+    shortDone := true
+int before = newDay ? 0 : nz(want[1], 0)
+
+// Size: a stop-out including both fees loses the chosen percent. Never more than the account can pay for.
+float rangeSize = rangeHigh - rangeLow
+float stopDistance = stopRanges * rangeSize
+float targetDistance = targetRanges * rangeSize
+float lossPerShare = stopDistance + close * 2 * feePercent / 100
+float riskQty = strategy.equity * riskPercent / 100 / lossPerShare
+float maxQty = strategy.equity / close
+float qty = math.min(riskQty, maxQty)
+float stopTicks = stopDistance / syminfo.mintick
+float targetTicks = targetDistance / syminfo.mintick
+
+// Orders are filled at the open of the next bar. The end-of-day exit is filled at the close of the last bar.
+if want == 1 and before != 1 and qty > 0 and not lastBar
+    strategy.entry("Long", strategy.long, qty = qty)
+    strategy.exit("Exit long", from_entry = "Long", loss = stopTicks, profit = targetTicks)
+if want == -1 and before != -1 and qty > 0 and not lastBar
+    strategy.entry("Short", strategy.short, qty = qty)
+    strategy.exit("Exit short", from_entry = "Short", loss = stopTicks, profit = targetTicks)
+if lastBar
+    strategy.close_all(comment = "End of day", immediately = true)
+
+plot(sinceOpen >= rangeMinutes ? rangeHigh : na, "Opening range high", color = color.green, style = plot.style_linebr)
+plot(sinceOpen >= rangeMinutes ? rangeLow : na, "Opening range low", color = color.red, style = plot.style_linebr)
+plot(averagePrice, "Today's average price (VWAP)", color = color.orange)

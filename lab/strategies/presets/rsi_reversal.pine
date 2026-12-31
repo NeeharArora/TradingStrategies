@@ -1,0 +1,66 @@
+//@version=6
+// RSI Reversal (from Strategy Lab)
+// Buys sharp dips while the long-term trend is up, shorts sharp jumps while it is down.
+// Use it on a 1 day or 1 hour chart, for example SPY, QQQ or GLD.
+// Results can differ slightly from the app: TradingView uses its own prices, and tests one symbol at a time
+// with the whole account, while the app shares one account between all symbols.
+// TradingView trades whole shares only for stocks and funds, while the app also trades parts of a share. With 1000 dollars
+// an expensive symbol such as SPY may show few or no trades: raise "Initial capital" in Settings > Properties
+// (for example to 100000) and compare the percentages. This is a test only and places no real orders.
+strategy("RSI Reversal (Strategy Lab)", overlay = true, initial_capital = 1000, commission_type = strategy.commission.percent, commission_value = 0.1, pyramiding = 0, margin_long = 0, margin_short = 0)
+
+// Settings
+int rsiLen = input.int(2, "RSI length (bars)", minval = 2, maxval = 30)
+int lowLevel = input.int(10, "Buy when RSI is below", minval = 1, maxval = 45)
+int highLevel = input.int(90, "Short when RSI is above", minval = 55, maxval = 99)
+int exitLevel = input.int(50, "Get out when RSI is back past", minval = 46, maxval = 54)
+int trendLen = input.int(200, "Long-term average (bars)", minval = 20, maxval = 300, step = 10)
+int atrLen = input.int(14, "Normal range: bars to average (ATR)", minval = 5, maxval = 50)
+float stopAtr = input.float(2.5, "Stop-loss distance (x normal range)", minval = 0.5, maxval = 6.0, step = 0.5)
+int maxBars = input.int(10, "Longest time in a trade (bars)", minval = 1, maxval = 60)
+float riskPercent = input.float(1.0, "Most to lose per trade (% of account)", minval = 0.1, maxval = 1.0, step = 0.1)
+float feePercent = 0.1
+
+// Indicators
+float score = ta.rsi(close, rsiLen)
+float trend = ta.sma(close, trendLen)
+float atrValue = ta.atr(atrLen)
+bool goLong = close > trend and score < lowLevel
+bool goShort = close < trend and score > highLevel
+bool longOver = score > exitLevel
+bool shortOver = score < exitLevel
+
+// Position wanted: 1 = long, -1 = short, 0 = none.
+// After a stop-loss this stays the same until the trade idea is over, so it does not jump straight back in.
+var int want = 0
+var int held = 0
+held := held + 1
+if goLong and want != 1
+    want := 1
+    held := 0
+else if goShort and want != -1
+    want := -1
+    held := 0
+else if (want == 1 and longOver) or (want == -1 and shortOver) or (want != 0 and held >= maxBars)
+    want := 0
+int before = nz(want[1], 0)
+
+// Size: a stop-out including both fees loses the chosen percent. Never more than the account can pay for.
+float stopDistance = stopAtr * atrValue
+float lossPerShare = stopDistance + close * 2 * feePercent / 100
+float riskQty = strategy.equity * riskPercent / 100 / lossPerShare
+float maxQty = strategy.equity / close
+float qty = math.min(riskQty, maxQty)
+float stopTicks = stopDistance / syminfo.mintick
+
+// Orders are filled at the open of the next bar
+if want == 1 and before != 1 and qty > 0
+    strategy.entry("Long", strategy.long, qty = qty)
+    strategy.exit("Stop long", from_entry = "Long", loss = stopTicks)
+if want == -1 and before != -1 and qty > 0
+    strategy.entry("Short", strategy.short, qty = qty)
+    strategy.exit("Stop short", from_entry = "Short", loss = stopTicks)
+if want == 0 and before != 0
+    strategy.close_all(comment = "Trade idea over")
+
+plot(trend, "Long-term average", color = color.orange)
