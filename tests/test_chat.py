@@ -1,5 +1,6 @@
 """The guided chat, the safety check and the isolated runner."""
 import subprocess
+import tempfile
 import time
 
 import pytest
@@ -216,14 +217,15 @@ def test_top_level_is_only_plain_values(top):
     assert safety.check_code(top + "\n" + HEAD + "        s = sma(df['close'], 3)\n" + TAIL)
 
 
-def test_endless_loop_is_killed():
+def test_endless_loop_is_killed(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))          # so only this test's own processes are counted
     code = HEAD + "        while True:\n            s = 1\n" + TAIL
     assert safety.check_code(code) == []
     t = time.time()
     run = safety.run_isolated(code, timeout=6)
     assert not run["ok"] and "longer than 6 seconds" in run["error"] and time.time() - t < 12
     # the venv's python.exe starts a second python: neither may keep running
-    find = "@(Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -like '*lab.safety*draft.txt*' }).Count"
+    find = "@(Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -like '*lab.safety*" + tmp_path.name + "*' }).Count"
     time.sleep(1)
     left = subprocess.run(["powershell", "-NoProfile", "-Command", find], capture_output=True, text=True).stdout.strip()
     assert left == "0"

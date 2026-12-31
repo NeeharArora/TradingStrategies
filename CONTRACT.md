@@ -103,8 +103,8 @@ BacktestResult:
 
 ## Chat: `lab/chat/` and `lab/safety.py`
 - `from lab.chat import start_chat, send_message, save_chat_strategy, get_chat, list_chats, chat_mode`
-- `start_chat() -> ChatState`, `send_message(chat_id, text) -> ChatState`, `get_chat(chat_id)`, `list_chats() -> [{"chat_id","title","stage","updated"}]`, `save_chat_strategy(chat_id, name=None) -> {"strategy_id","chat":ChatState}`, `chat_mode() -> "guided"|"claude"`. Chats are stored in `data/chats/<id>.json`.
-- Two swappable providers behind one interface: `guided` (default, needs no key: understands plain English with rules, asks questions one at a time, fills a structured spec, then renders Python AND Pine Script from that same spec) and `claude` (on when `.env` has ANTHROPIC_API_KEY).
+- `start_chat(mode=None) -> ChatState` ("guided" forces the guided chat), `send_message(chat_id, text) -> ChatState`, `get_chat(chat_id)`, `list_chats() -> [{"chat_id","title","stage","updated"}]`, `save_chat_strategy(chat_id, name=None) -> {"strategy_id","chat":ChatState}`, `chat_mode() -> "guided"|"claude"`. Chats are stored in `data/chats/<id>.json`.
+- Two swappable providers behind one interface: `guided` (default, needs no key: understands plain English with rules, asks questions one at a time, fills a structured spec, then renders Python AND Pine Script from that same spec) and `claude` (`claude_provider.py`, on when `.env` has ANTHROPIC_API_KEY, unless CHAT_PROVIDER in `.env` or LAB_CHAT in the environment says `guided`; tests set LAB_CHAT so they never make paid calls). A chat keeps the version it started with.
 - `lab.safety.check_code(source) -> list[str]` problems, empty when fine. AST allowlist: imports only from pandas, numpy, math, lab.indicators; no dunder access, no open/exec/eval/getattr/__import__ and similar, no file or network functions such as pd.read_*, to_csv, np.load.
 - `lab.safety.run_isolated(source, timeout=60) -> dict` `{"ok","error","result": BacktestResult|null,"lookahead":{"ok","detail"}}` runs the draft in a subprocess with a timeout. A draft that fails the look-ahead check cannot be saved.
 - Saving uses `lab.strategy.save_user_strategy(source, name, pine)`.
@@ -127,7 +127,7 @@ Errors: status 4xx/5xx with `{"detail":"plain sentence"}`. 401 on any /api call 
 - POST `/api/reality-check` `{"strategy_id","params"?,"symbols"?,"interval"?}` -> check result
 - GET `/api/paper`; POST `/api/paper` `{"strategy_id","params"?,"symbols"?,"interval"?,"cash"?}`; GET `/api/paper/{id}`; POST `/api/paper/{id}/stop`
 - GET `/api/signals` (the page polls it every 60 s while open and shows a browser notification for each new id)
-- GET `/api/chats`; POST `/api/chat` -> ChatState; GET `/api/chat/{id}`; POST `/api/chat/{id}/message` `{"text"}`; POST `/api/chat/{id}/save` `{"name"?}`
+- GET `/api/chats`; POST `/api/chat` `{"mode"?}` -> ChatState; GET `/api/chat/{id}`; POST `/api/chat/{id}/message` `{"text"}`; POST `/api/chat/{id}/save` `{"name"?}`
 - GET `/api/indicators`; GET `/api/data/status`; POST `/api/data/refresh`
 - `/` serves `web/index.html`; `/web/*` serves the static files.
 

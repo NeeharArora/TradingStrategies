@@ -32,7 +32,7 @@ def env(tmp_path_factory):
     shutil.copytree(ROOT / "data" / "prices", d / "data" / "prices")
     (d / "user").mkdir()
     return {**os.environ, "LAB_DATA_DIR": str(d / "data"), "LAB_USER_DIR": str(d / "user"),
-            "LAB_PORT": str(PORT), "LAB_NO_BROWSER": "1"}
+            "LAB_PORT": str(PORT), "LAB_NO_BROWSER": "1", "LAB_CHAT": "guided"}
 
 
 @pytest.fixture(scope="module")

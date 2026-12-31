@@ -267,9 +267,13 @@ def chats():
     return ok(chatlab.list_chats())
 
 
+class NewChat(BaseModel):
+    mode: str | None = None
+
+
 @app.post("/api/chat")
-def chat_new():
-    return ok(chatlab.start_chat())
+def chat_new(b: NewChat | None = None):
+    return ok(chatlab.start_chat(b.mode if b else None))
 
 
 @app.get("/api/chat/{id}")

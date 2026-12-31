@@ -565,9 +565,9 @@ function realityReport(r) {
 /* ---------- build by chat ---------- */
 const modeTag = (mode) => tag(`Mode: ${mode === 'claude' ? 'Claude' : 'Guided'}`, 'plain');
 const STAGES = { asking: 'In progress', ready: 'Tested', saved: 'Saved', error: 'Needs attention' };
-async function startChat(text, btn) {
+async function startChat(text, btn, mode) {
   await busy(btn, 'Starting…', async () => {
-    const chat = await post('/api/chat');
+    const chat = await post('/api/chat', mode ? { mode } : undefined);
     state.firstMessage = text ? { id: chat.chat_id, text } : null;
     location.hash = `#/build/${encodeURIComponent(chat.chat_id)}`;
   });
@@ -582,9 +582,11 @@ async function buildView() {
   const chats = list(await api('/api/chats'));
   const talk = composer((text, btn) => startChat(text, btn), 'Describe your strategy', 'For example: buy the Nasdaq 100 when RSI drops below 30, and get out when it is back above 50');
   talk.el.style.cssText = 'padding:0;border:0';
-  const guide = button('Ask me questions instead', () => startChat(null, guide));
+  const claude = state.health?.chat_mode === 'claude';
+  const guide = button(claude ? 'Use the guided chat instead (free, no AI)' : 'Ask me questions instead', () => startChat(null, guide, 'guided'));
   return [head('Build by chat', h('p', null, 'Describe an idea in plain English. The chat asks what it needs to know, writes the strategy, and tests it.'), [modeTag(state.health?.chat_mode)]),
-    h('div', { class: 'start' }, talk.el, h('div', null, guide)),
+    h('div', { class: 'start' }, talk.el, h('div', null, guide),
+      claude && h('p', { class: 'small muted' }, 'Claude answers in this chat. What you type is sent to Anthropic, and each answer uses a little of your API credit.')),
     section('Earlier chats', null, chats.length ? h('ul', { class: 'list' }, chats.map((c) => h('li', null, h('a', { href: `#/build/${encodeURIComponent(c.chat_id)}` }, h('span', null, c.title || 'Untitled chat'), h('span', { class: 'muted small nowrap' }, [STAGES[c.stage] || c.stage, c.updated && dateText(c.updated)].filter(Boolean).join(' · ')))))) : h('p', { class: 'muted', style: 'margin-top:8px' }, 'No chats yet.'))];
 }
 async function chatView(id, alive) {
@@ -597,7 +599,7 @@ async function chatView(id, alive) {
     const msgs = list(chat.messages);
     const last = msgs[msgs.length - 1];
     log.replaceChildren(...msgs.map((m) => h('div', { class: `msg ${m.role === 'user' ? 'user' : ''}` }, h('span', { class: 'sr-only' }, m.role === 'user' ? 'You: ' : 'Strategy Lab: '), m.text)),
-      ...pending ? [h('div', { class: 'msg user' }, pending), working('Working on it. A test can take up to 20 seconds.')] : [],
+      ...pending ? [h('div', { class: 'msg user' }, pending), working(chat.mode === 'claude' ? 'Claude is working on it. Writing and testing a strategy can take a minute or two.' : 'Working on it. A test can take up to 20 seconds.')] : [],
       ...problem ? [note('error', problem.message)] : [],
       ...!pending && last?.role !== 'user' && list(last?.options).length ? [quickReplies(last)] : []);
     log.scrollTop = log.scrollHeight;
