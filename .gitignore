@@ -8,3 +8,4 @@ data/chats/
 data/paper/
 status/
 *.log
+data/auth.json

@@ -39,15 +39,31 @@ class Strategy:
             p[k] = v
         return p
 
-    def weights(self, prices: dict, params: dict | None = None):
-        """Target weights decided at each close. Not lagged: only the engine lags."""
+    @property
+    def interval(self) -> str:
+        return self.meta.get("interval", "1d")
+
+    @property
+    def flat_at_close(self) -> bool:
+        return bool(self.meta.get("flat_at_close", False))
+
+    @property
+    def pine(self) -> str | None:
+        """Pine Script for TradingView, stored beside the strategy as <id>.pine."""
+        p = self.path.with_suffix(".pine") if self.path else None
+        return p.read_text(encoding="utf-8") if p and p.exists() else None
+
+    def signals(self, prices: dict, params: dict | None = None) -> dict:
+        """Per symbol: signal, stop_pct, target_pct decided at each close. Not lagged: only the engine lags."""
         return self._generate({s: df.copy() for s, df in prices.items()}, self.params_with(params))
 
     def public(self) -> dict:
         m = self.meta
         return {"id": self.id, "kind": self.kind, "name": m["name"], "description": m.get("description", ""),
                 "rules": m.get("rules", []), "category": m.get("category", "Other"), "symbols": self.symbols,
-                "symbols_editable": bool(m.get("symbols_editable", False)), "params": m.get("params", {})}
+                "symbols_editable": bool(m.get("symbols_editable", True)), "params": m.get("params", {}),
+                "interval": self.interval, "intervals": m.get("intervals", [self.interval]), "style": m.get("style", "Swing"),
+                "direction": m.get("direction", "both"), "flat_at_close": self.flat_at_close, "has_pine": self.pine is not None}
 
 
 def slugify(name: str) -> str:
@@ -99,7 +115,7 @@ def list_strategies() -> list[Strategy]:
     return out
 
 
-def save_user_strategy(source: str, name: str) -> Strategy:
+def save_user_strategy(source: str, name: str, pine: str | None = None) -> Strategy:
     """Validate and store a user strategy. Never overwrites an existing one."""
     base = slugify(name)
     id, n = base, 2
@@ -108,6 +124,8 @@ def save_user_strategy(source: str, name: str) -> Strategy:
     strategy_from_source(source, id, "user")
     path = config.USER_DIR / f"{id}.py"
     path.write_text(source, encoding="utf-8")
+    if pine:
+        path.with_suffix(".pine").write_text(pine, encoding="utf-8")
     return load_strategy(id)
 
 
@@ -118,7 +136,10 @@ def remove_user_strategy(id: str) -> None:
         raise ValueError("Built-in strategies cannot be removed")
     bin_ = config.USER_DIR / "_removed"
     bin_.mkdir(exist_ok=True)
-    shutil.move(path, bin_ / f"{id}_{datetime.now():%Y%m%d%H%M%S}.py")
+    stamp = f"{id}_{datetime.now():%Y%m%d%H%M%S}"
+    for ext in (".py", ".pine"):
+        if path.with_suffix(ext).exists():
+            shutil.move(path.with_suffix(ext), bin_ / (stamp + ext))
     (config.RESULTS_DIR / f"{id}.json").unlink(missing_ok=True)
 
 
