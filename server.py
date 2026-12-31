@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from lab import auth, config
 from lab import chat as chatlab
-from lab import data, engine, indicators, paper, reality
+from lab import data, engine, indicators, paper, publish, reality
 from lab import signals as siglab
 from lab.strategy import list_strategies, load_strategy, remove_user_strategy, saved_result
 
@@ -178,13 +178,21 @@ def strategies():
 def strategy(id: str):
     s = load_strategy(id)
     r = result_for(s)
-    return ok({**card(s, r), "code": s.source, "pine": s.pine, "result": r})
+    return ok({**card(s, r), "code": s.source, "pine": s.pine, "result": r, "github": publish.status(id)})
 
 
 @app.delete("/api/strategies/{id}")
 def delete_strategy(id: str):
     remove_user_strategy(id)
+    publish.forget(id)
     return ok({"ok": True})
+
+
+@app.post("/api/strategies/{id}/github")
+def send_to_github(id: str):
+    if load_strategy(id).kind != "user":
+        raise ValueError("Built-in strategies are already on GitHub.")
+    return ok(publish.publish(id))
 
 
 class RunBody(BaseModel):
@@ -295,4 +303,7 @@ if __name__ == "__main__":
     print(f"\n  Strategy Lab is running at {url}\n  Close this window to stop it.\n")
     if not os.environ.get("LAB_NO_BROWSER"):
         threading.Timer(1.5, webbrowser.open, [url]).start()
+    if not any(k.startswith("LAB_") for k in os.environ):        # the real app, not a test or a copy
+        publish.ENABLED = True
+        threading.Thread(target=publish.publish_waiting, daemon=True).start()
     uvicorn.run(app, host=config.HOST, port=PORT, log_level="warning")

@@ -6,6 +6,12 @@ __pycache__/
 data/prices/
 data/chats/
 data/paper/
+data/github.json
 status/
 *.log
 data/auth.json
+
+# Saved strategies go to GitHub one at a time as pull requests (lab/publish.py).
+# Ignored here, so a later `git pull` can bring the merged copy in without a clash.
+lab/strategies/user/*
+data/results/*

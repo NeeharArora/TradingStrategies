@@ -108,6 +108,7 @@ BacktestResult:
 - `lab.safety.check_code(source) -> list[str]` problems, empty when fine. AST allowlist: imports only from pandas, numpy, math, lab.indicators; no dunder access, no open/exec/eval/getattr/__import__ and similar, no file or network functions such as pd.read_*, to_csv, np.load.
 - `lab.safety.run_isolated(source, timeout=60) -> dict` `{"ok","error","result": BacktestResult|null,"lookahead":{"ok","detail"}}` runs the draft in a subprocess with a timeout. A draft that fails the look-ahead check cannot be saved.
 - Saving uses `lab.strategy.save_user_strategy(source, name, pine)`.
+- `lab/publish.py`: `publish(id) -> {"state":"sent|failed","url","message"} | None` sends a saved strategy to GitHub as a pull request, without touching the open checkout. Off unless `server.py` runs with no `LAB_*` settings, so tests and copies never open pull requests. It never raises. The result is `ChatState.github` after a save and `github` in GET `/api/strategies/{id}`; POST `/api/strategies/{id}/github` tries again.
 ```json
 {"chat_id":"","mode":"guided","title":"","stage":"asking|ready|saved|error",
  "messages":[{"role":"assistant|user","text":"","options":["quick reply buttons"],"multi":false}],
