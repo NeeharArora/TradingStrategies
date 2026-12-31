@@ -209,12 +209,12 @@ def _pine_condition(c) -> str:
 
 def pine_code(spec) -> str:
     e, m = S.effective(spec), meta(spec)
-    out = ["//@version=6", f"// {m['name']}. Written by the Strategy Lab chat. Use it on a {S.label(e['interval'])} chart."]
+    out = ["//@version=6", f"// {m['name']}. Written by the Strategy Lab chat. Use it on a {S.bar_size(e['interval'])} chart."]
     out += [f"// {r}" for r in m["rules"]]
     out.append(f"// TradingView trades whole shares only, so with ${config.INITIAL_CASH:,.0f} most trades would round to zero shares.")
     out.append("// This script starts with $100,000 instead: compare percentages with the app, not dollars.")
     out.append(f'strategy("{m["name"]}", overlay=true, initial_capital=100000, commission_type=strategy.commission.percent, '
-               f"commission_value={FEE * 100:g}, default_qty_type=strategy.fixed, pyramiding=0)")
+               f"commission_value={FEE * 100:g}, default_qty_type=strategy.fixed, pyramiding=0, margin_long=0, margin_short=0)")
     out += ["", "// Settings"]
     for name, p in m["params"].items():
         kind = "int" if isinstance(p["default"], int) else "float"
@@ -301,7 +301,7 @@ def pine_code(spec) -> str:
     out += ["if want != before and not na(stop_part)", "    if want == 1", '        strategy.entry("Long", strategy.long, qty=quantity)',
             f'        strategy.exit("Long exit", from_entry="Long", loss=stop_ticks{profit})', "    else if want == -1",
             '        strategy.entry("Short", strategy.short, qty=quantity)', f'        strategy.exit("Short exit", from_entry="Short", loss=stop_ticks{profit})',
-            "    else", "        strategy.close_all(" + ("immediately=true" if e["flat_at_close"] else "") + ")"]
+            "    else", "        strategy.close_all(" + ("immediately=last_bar" if e["flat_at_close"] else "") + ")"]
     plots = [o for c in conds for o in S.operands(c) if S.SCALE[o["k"]] == "price" and o["k"] not in ("num", "price", "open", "high", "low")]
     seen = []
     for o in plots:

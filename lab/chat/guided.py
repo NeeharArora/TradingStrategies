@@ -158,7 +158,7 @@ def _confirm(state, intro=""):
     spec["pending"] = "confirm"
     state["stage"] = "asking"
     lines = "\n".join(f"- {r}" for r in S.rules_in_english(spec))
-    text = f"Please check that I have this right.\n\n{spec['name']}\nTrades {S.say_symbols(spec['symbols'])} on {S.label(spec['interval'])} bars.\n{lines}"
+    text = f"Please check that I have this right.\n\n{spec['name']}\nTrades {S.say_symbols(spec['symbols'])} on {S.bar_size(spec['interval'])} bars.\n{lines}"
     if spec["unclear"]:
         text += "\n\nNot included, because I could not use it: " + "; ".join(spec["unclear"]) + "."
     if any(sum(c["op"].startswith("crosses") for c in alt) > 1 for s in spec["sides"].values() for alt in s["entry"] or []):
@@ -214,7 +214,7 @@ def _merge(spec, p):
             out.append(f"Trades {S.say_symbols(spec['symbols'])}.")
     if p.interval:
         spec["interval"] = p.interval
-        out.append(f"Uses {S.label(p.interval)} bars.")
+        out.append(f"Uses {S.bar_size(p.interval)} bars.")
         if not S.is_intraday(p.interval) and spec["flat_at_close"] and p.flat is None:
             spec["flat_at_close"] = None
             out.append("No closing at the end of each day, because one bar is now a whole day.")
@@ -354,12 +354,12 @@ def result_text(r) -> str:
     n, where = m["num_trades"], S.say_symbols(r["symbols"])
     period = f"{str(r['start'])[:10]} to {str(r['end'])[:10]}"
     if not n:
-        return (f"I tested it on {where}, {S.label(r['interval'])} bars, {period}. It made no trades at all, so there is nothing to judge. The rules may be too strict together: "
+        return (f"I tested it on {where}, {S.bar_size(r['interval'])} bars, {period}. It made no trades at all, so there is nothing to judge. The rules may be too strict together: "
                 "try a milder number, one condition less, or more symbols.")
 
     def pct(v):
         return "an unknown amount" if v is None else f"{v * 100:+.1f}%"
-    text = (f"Tested on {where}, {S.label(r['interval'])} bars, {period}: {n:,} trade{'' if n == 1 else 's'}. "
+    text = (f"Tested on {where}, {S.bar_size(r['interval'])} bars, {period}: {n:,} trade{'' if n == 1 else 's'}. "
             f"${r['settings']['initial_cash']:,.0f} became ${m['final_equity']:,.0f} ({pct(m['total_return'])}) after fees. The deepest fall on the way was {abs(m['max_drawdown'] or 0) * 100:.1f}%"
             + (f", and {m['win_rate'] * 100:.0f}% of the trades made money." if m.get("win_rate") is not None else "."))
     if b.get("total_return") is not None:

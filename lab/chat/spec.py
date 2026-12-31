@@ -54,6 +54,12 @@ def label(interval) -> str:
     return config.INTERVALS[interval]["label"]
 
 
+def bar_size(interval) -> str:
+    """For use before "bars" or "chart": 5-minute, 1-hour, daily."""
+    n, unit = label(interval).split()
+    return "daily" if unit.startswith("day") else f"{n}-{unit.rstrip('s')}"
+
+
 def bars(n, unit, interval) -> int:
     """Turn '20 days' or '2 hours' into a number of bars."""
     interval = interval or "1d"
@@ -165,10 +171,10 @@ def _add_params(rule_conds, role, params, interval):
                 o["p"] = params.add(base, count, text, 1 if kind in ("roc", "hl") else 2, max(50, count * 4), 1, (kind, n, unit))
                 if kind == "bb":
                     m = float(o.get("m") or 2)
-                    o["pm"] = params.add("band_width", m, "Bollinger Bands: width", 0.5, max(5.0, m * 2), 0.1, ("bbm", n, unit, m))
+                    o["pm"] = params.add("band_width", m, "Bollinger Bands: width", min(0.5, m), max(5.0, m * 2), 0.1, ("bbm", n, unit, m))
                 if k == "vol_avg":
                     m = float(o.get("m") or 1)
-                    o["pm"] = params.add("volume_multiple", m, "Volume compared with its average (times)", 0.1, max(5.0, m * 2), 0.1, ("volm", n, unit, m))
+                    o["pm"] = params.add("volume_multiple", m, "Volume compared with its average (times)", min(0.1, m), max(5.0, m * 2), 0.1, ("volm", n, unit, m))
 
 
 def effective(spec) -> dict:
@@ -222,6 +228,9 @@ def problems(spec) -> list[str]:
         return [str(err)]
     if spec["interval"] and not is_intraday(spec["interval"]) and needs_intraday(spec):
         out.append("VWAP, the opening range, times of day and closing at the end of the day only make sense on bars shorter than a day.")
+    for c in conditions(spec):
+        if c.get("right", {}).get("k") == "num" and SCALE[c["left"]["k"]] in ("osc", "strength") and not 0 <= c["right"]["v"] <= 100:
+            out.append(f"{say_condition(c)}: this value always stays between 0 and 100.")
     if spec["interval"]:
         have = HISTORY_BARS[spec["interval"]]
         for c in conditions(spec):
@@ -229,7 +238,7 @@ def problems(spec) -> list[str]:
                 if o["k"] in DEFAULT_N and o["k"] not in ("or_high", "or_low"):
                     n = bars(o.get("n") or DEFAULT_N[o["k"]], o.get("u"), spec["interval"])
                     if n > have * 0.6:
-                        out.append(f"{say_operand(o, spec['interval'])} needs {n:,} bars, but the free data only has about {have:,} bars of {label(spec['interval'])}. "
+                        out.append(f"{say_operand(o, spec['interval'])} needs {n:,} bars, but the free data only has about {have:,} {bar_size(spec['interval'])} bars. "
                                    "Use a longer bar size or a shorter length.")
     del e
     return list(dict.fromkeys(out))
@@ -345,7 +354,7 @@ def auto_name(spec) -> str:
     word = {"both": "Long and Short", "long": "Buy", "short": "Short"}[spec["direction"] or "long"]
     what = " ".join(kinds[:2]) or "Price"
     where = "" if len(spec["symbols"]) != 1 else " " + re.sub(r"\s*\(.*\)", "", config.SYMBOL_NAMES.get(spec["symbols"][0], spec["symbols"][0]))
-    return f"{what} {word}{where} {label(spec['interval'] or '1d')}"
+    return f"{what} {word}{where} {bar_size(spec['interval'] or '1d')}"
 
 
 def clean_name(text: str) -> str:

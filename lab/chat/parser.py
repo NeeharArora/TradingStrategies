@@ -251,7 +251,7 @@ class _Reader:
                   rf"\bmirror(?:ed)?(?: (?:it|the rules?))?(?: for shorts?)?\b|\b(?:also|and also) (?:go )?short\b{after}|\bshort (?:it )?(?:too|as well)\b", d("both"))
         self.take(rf"\bonly (?:go |take |do |want )?(?:longs?|buys?|buying)\b{after}|\b(?:longs?|buys?|buying)[- ]only\b|\b(?:no|without|don'?t|do not|never)(?: (?:go|do|any))? short(?:s|ing)?\b|\blong side only\b", d("long"))
         self.take(rf"\bonly (?:go |take |do |want )?(?:shorts?|shorting)\b{after}|\b(?:shorts?|shorting)[- ]only\b|\b(?:no|without|don'?t|do not|never)(?: (?:go|do|any))? (?:longs?|buy(?:s|ing)?)\b{after}", d("short"))
-        if self.pending == "direction":
+        if self.pending == "direction" and len(self.w.split()) <= 5:
             self.take(r"\bboth\b", d("both"))
             if not self.out.direction:
                 self.take(rf"\b(?:just |only )?(?:long|buy(?:ing)?)\b{after}", d("long"))
@@ -389,7 +389,7 @@ class _Reader:
         self.take(r"\b(?:bollinger(?: bands?)?|lower band)\s*(?:bounces?|reversals?|mean reversion)\b|\bbounces?\s*(?:off|from|at)\s*(?:the\s+)?(?:lower\s+)?(?:bollinger\s+)?(?:lower\s+)?bands?\b", bounce)
         self.take(r"\bbollinger(?: bands?)?\s*break\s?outs?\b", lambda m: self.cond("crosses_above", price, {"k": "bb_upper"}))
         self.take(rf"\bvwap\s*(?:bounces?|reclaims?|break\s?outs?|cross(?:over|es)?)\b{not_op}", lambda m: self.cond("crosses_above", price, {"k": "vwap"}))
-        self.take(r"\b(?:(\d+)\s*-?(?:minutes?|mins?|m)\s*-?\s*)?(?:opening range break(?:\s?outs?|s)?|orb)\b(?:\s*\(?(\d+)\s*-?(?:minutes?|mins?|m)\b\)?)?", lambda m: self.cond("crosses_above", price, {"k": "or_high", "n": int(m.group(1) or m.group(2) or 30)}))
+        self.take(r"\b(?:(\d+)\s*-?(?:minutes?|mins?|m)\s*-?\s*)?(?:opening range break(?:\s?outs?|s)?|orb)\b(?:\s*\(?(\d+)\s*-?(?:minutes?|mins?|m)\b\)?)?", lambda m: self.cond("above", price, {"k": "or_high", "n": int(m.group(1) or m.group(2) or 30)}))
         self.take(rf"\b(\d+)[- ]*{UNIT}[- ]*(?:high\s*)?break\s?outs?\b", lambda m: self.cond("above", price, ma("highest", m.group(1), u(m.group(2)))))
         self.take(r"\b(?:donchian(?: channels?)?|turtle)(?:\s*(?:break\s?outs?|trading|strategy))*\s*(?:\(?(\d+)\)?)?", lambda m: self.cond("above", price, ma("highest", m.group(1) or 20)))
 
@@ -649,6 +649,8 @@ class _Reader:
             else:                                              # coming back to an average: from below when leaving a buy, from above when buying
                 up = (part == "exit") == (side == "long")
             name = {"cross": ("crosses_below", "crosses_above"), "touch": ("below", "above")}[name][up]
+        if right["k"] in ("or_high", "or_low"):                # these lines start again each day, so a crossing on the first bar would be missed
+            name = name.replace("crosses_", "")
         if m.group("neg"):
             name = S.FLIP[name].replace("crosses_", "")
         self.last_left, self.last_right = left, right

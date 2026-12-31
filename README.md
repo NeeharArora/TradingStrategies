@@ -30,8 +30,11 @@ All of these are in `lab/config.py`.
 
 Measured on 30 December 2026. The app keeps the bars it has already downloaded, so the short histories grow as you use it. A result on 60 days says much less than one on 10 years.
 
-## Let Claude power the chat (optional)
-The chat works without any key in Guided mode. To use Claude instead, copy `.env.example` to `.env`, put your Anthropic API key in it, and restart. `.env` is never saved to GitHub.
+## What powers the chat
+The chat runs on this PC and needs no key. It is not an AI: it recognises the indicators and phrases listed in its replies, asks about anything missing, and tells you which part of a sentence it could not use. The code has a slot for a Claude version (`lab/chat/sessions.py`), but that version is not built yet.
+
+## Saving your strategies to GitHub
+Strategies you save are files in `lab/strategies/user`. They reach GitHub only when they are committed and pushed. Your password, chats, practice accounts and downloaded prices stay on this PC.
 
 ## For developers
 `CONTRACT.md` describes the parts and how they fit. Run the tests with `.venv\Scripts\python.exe -m pytest -q`.
