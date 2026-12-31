@@ -135,3 +135,30 @@ def test_the_request_fits_the_real_library():
     import inspect
     known = inspect.signature(anthropic.Anthropic(api_key="x").beta.messages.stream).parameters
     assert {"model", "max_tokens", "system", "messages", "tools", "tool_choice", "thinking", "output_config", "betas", "fallbacks"} <= set(known)
+
+
+@pytest.mark.parametrize("cut", [True, False])
+def test_the_real_library_reads_a_streamed_answer_and_reports_a_lost_connection(tmp_path, monkeypatch, cut):
+    """The real SDK, fed a recorded-style stream instead of the network."""
+    call = json.dumps({"question": "Which market?", "options": ["Gold"]})
+    events = [("message_start", {"message": {"id": "m", "type": "message", "role": "assistant", "model": cp.MODEL, "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 9, "output_tokens": 1}}}),
+              ("content_block_start", {"index": 0, "content_block": {"type": "tool_use", "id": "t", "name": "ask_question", "input": {}}}),
+              ("content_block_delta", {"index": 0, "delta": {"type": "input_json_delta", "partial_json": call[:20]}}),
+              ("content_block_delta", {"index": 0, "delta": {"type": "input_json_delta", "partial_json": call[20:]}}),
+              ("content_block_stop", {"index": 0}), ("message_delta", {"delta": {"stop_reason": "tool_use", "stop_sequence": None}, "usage": {"output_tokens": 20}}), ("message_stop", {})]
+
+    class Body(httpx2.SyncByteStream):
+        def __iter__(self):
+            for n, (kind, data) in enumerate(events):
+                if cut and n == 3:
+                    raise httpx2.ReadError("connection lost")
+                yield f"event: {kind}\ndata: {json.dumps({'type': kind, **data})}\n\n".encode()
+
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(200, headers={"content-type": "text/event-stream"}, stream=Body()))
+    client = anthropic.Anthropic(api_key="sk-test-not-real", http_client=httpx2.Client(transport=transport), max_retries=0)
+    ask = lambda: cp._call(client, cp.MODEL, "system", [{"role": "user", "content": "hi"}], {})
+    if cut:
+        with pytest.raises(ValueError, match="online"):
+            ask()
+    else:
+        assert cp._read(ask()) == ("question", {"question": "Which market?", "options": ["Gold"], "multi": False})
