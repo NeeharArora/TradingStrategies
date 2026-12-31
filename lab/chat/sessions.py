@@ -61,7 +61,8 @@ def _store(state):
 
 
 def _public(state):
-    return {k: v for k, v in state.items() if not k.startswith("_")}
+    id = state["saved_strategy_id"]                                   # read fresh, because a failed upload may have been sent since
+    return {**{k: v for k, v in state.items() if not k.startswith("_")}, "github": publish.status(id) if id else None}
 
 
 # ---------------------------------------------------------------- the chat
@@ -139,7 +140,7 @@ def _save(state, name=None) -> str:
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)              # so the strategy page can show the result straight away
     (config.RESULTS_DIR / f"{strategy.id}.json").write_text(json.dumps({**draft["result"], "strategy_id": strategy.id, "name": name}, allow_nan=False), encoding="utf-8")
     sent = publish.publish(strategy.id)
-    state.update(stage="saved", saved_strategy_id=strategy.id, title=name, github=sent)
+    state.update(stage="saved", saved_strategy_id=strategy.id, title=name)
     where = "" if not sent else " It is also on GitHub as a pull request for you to merge." if sent["state"] == "sent" else " It is not on GitHub yet: " + sent["message"]
     guided.say(state, f"Saved as \"{name}\". You find it with your strategies, where you can run the real-life check, start practice trading with fake money, "
                       f"or copy the Pine Script to TradingView.{where} If you change something here, saving again makes a new strategy and keeps this one.", ["Change something", "Start over"])
