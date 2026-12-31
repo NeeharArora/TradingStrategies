@@ -39,7 +39,12 @@ There are two versions, and the label at the top of the chat shows which one is 
 Whichever one writes the strategy, the app itself checks the code, tests it in a separate process and refuses to save it when it fails or looks at future prices. The numbers always come from that test. The key stays in `.env` on this PC and is never sent to GitHub.
 
 ## Saving your strategies to GitHub
-Strategies you save are files in `lab/strategies/user`. They reach GitHub only when they are committed and pushed. Your password, chats, practice accounts and downloaded prices stay on this PC.
+Every strategy you save is a file in `lab/strategies/user`. The app also sends it to GitHub by itself: it makes a new branch with only that strategy (Python, Pine Script and test result) and opens a pull request. Nothing reaches the main branch until you press **Merge** on it.
+
+- It uses the GitHub sign-in on this PC (`gh auth login`) of the account that owns the repository, set in `lab/config.py`.
+- The repository is public, so the strategy is visible to anyone as soon as it is sent. Text that looks like an email address, a key, a phone number or a folder on your PC is held back, and the app tells you.
+- Offline or signed out? The strategy is still saved on this PC, and the app tries again the next time it starts.
+- Your password, chats, practice accounts and downloaded prices are never sent.
 
 ## For developers
 `CONTRACT.md` describes the parts and how they fit. Run the tests with `.venv\Scripts\python.exe -m pytest -q`.

@@ -111,6 +111,9 @@ async function demoApi(path, method, body) {
 
 /* ---------- shared pieces ---------- */
 const working = (text) => h('div', { class: 'working', role: 'status' }, h('span', { class: 'spin' }), h('span', null, text));
+const githubNote = (g, id) => g && (g.state === 'sent'
+  ? note('info', 'Sent to GitHub. ', g.url && h('a', { href: g.url, target: '_blank', rel: 'noopener' }, g.url.includes('/pull/') ? 'Open the pull request to merge it' : 'See it on GitHub'))
+  : note('warn', `Not on GitHub yet: ${g.message} `, button('Try again', async (e) => { const b = e.currentTarget, box = b.closest('.note'); await busy(b, 'Sending…', async () => box.replaceWith(githubNote(await post(`/api/strategies/${encodeURIComponent(id)}/github`), id) || '')); }, 'slim')));
 const note = (kind, ...kids) => h('div', { class: `note ${kind === 'warn' ? '' : kind}`, role: kind === 'error' ? 'alert' : null }, icon(kind === 'error' ? 'fail' : kind), h('div', null, ...kids));
 const empty = (title, text, ...actions) => h('div', { class: 'state' }, h('h2', null, title), h('p', null, text), h('div', { class: 'row' }, ...actions));
 const failed = (err, retry) => h('div', { class: 'state', role: 'alert' }, h('h2', null, 'This did not load'), h('p', null, err.message), retry && h('button', { class: 'btn', onclick: retry }, 'Try again'));
@@ -530,11 +533,12 @@ async function strategyView(id, alive) {
     await busy(practise, 'Starting…', async () => { const acc = await post('/api/paper', setup); toast('Practice account started'); location.hash = `#/practice/${encodeURIComponent(acc.id)}`; });
   });
   const remove = s.kind === 'user' && button('Remove', async () => {
-    if (!await confirmBox({ title: `Remove ${s.name}?`, text: 'Its rules, code and saved results will be deleted. This cannot be undone.', action: 'Remove', danger: true })) return;
+    if (!await confirmBox({ title: `Remove ${s.name}?`, text: `Its rules, code and saved results will be deleted. This cannot be undone.${s.github?.url ? ' The copy on GitHub stays there.' : ''}`, action: 'Remove', danger: true })) return;
     await busy(remove, 'Removing…', async () => { await api(`/api/strategies/${encodeURIComponent(s.id)}`, { method: 'DELETE' }); toast(`${s.name} removed`); location.hash = '#/'; });
   }, 'danger');
   return [head(s.name, h('p', null, s.description), [button('Does it work in real life?', runCheck, 'primary'), practise, remove], ['Strategies', '#/']),
     h('div', { class: 'row', style: 'margin:-10px 0 18px' }, tag(s.style || 'Swing'), tag(s.category || 'Other', 'plain'), tag({ long: 'Buys only', short: 'Shorts only' }[s.direction] || 'Buys and shorts', 'plain'), s.flat_at_close && tag('Closes everything each day', 'plain')),
+    s.github && h('div', { style: 'margin-bottom:22px' }, githubNote(s.github, s.id)),
     list(s.rules).length > 0 && h('section', { style: 'margin-bottom:26px' }, h('h2', { style: 'margin-bottom:6px' }, 'Rules in plain English'), h('ol', { class: 'rules' }, s.rules.map((r) => h('li', null, r)))),
     add(split, [h('div', { style: 'min-width:0' }, view.bar, view.panel), h('aside', null, form.form)])].filter(Boolean);
 }
@@ -653,6 +657,7 @@ async function chatView(id, alive) {
       problems.length > 0 && note('error', h('h3', null, 'This draft has problems'), h('ul', null, problems.map((p) => h('li', null, p)))),
       unsafe && note('error', h('strong', null, 'It uses prices from the future, so its results cannot be trusted. '), d.lookahead.detail),
       chat.saved_strategy_id ? note('info', 'Saved. ', h('a', { href: `#/strategy/${encodeURIComponent(chat.saved_strategy_id)}` }, 'Open the strategy')) : saveForm,
+      chat.saved_strategy_id && githubNote(chat.github, chat.saved_strategy_id),
       h('div', null, view.bar, view.panel)].filter(Boolean));
   }
   drawLog();

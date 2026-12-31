@@ -9,7 +9,7 @@ import secrets
 import threading
 from datetime import datetime
 
-from .. import config, safety
+from .. import config, publish, safety
 from ..strategy import save_user_strategy
 from . import guided, render
 from . import spec as S
@@ -138,9 +138,11 @@ def _save(state, name=None) -> str:
     strategy = save_user_strategy(draft["code"], name, draft["pine"])
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)              # so the strategy page can show the result straight away
     (config.RESULTS_DIR / f"{strategy.id}.json").write_text(json.dumps({**draft["result"], "strategy_id": strategy.id, "name": name}, allow_nan=False), encoding="utf-8")
-    state.update(stage="saved", saved_strategy_id=strategy.id, title=name)
+    sent = publish.publish(strategy.id)
+    state.update(stage="saved", saved_strategy_id=strategy.id, title=name, github=sent)
+    where = "" if not sent else " It is also on GitHub as a pull request for you to merge." if sent["state"] == "sent" else " It is not on GitHub yet: " + sent["message"]
     guided.say(state, f"Saved as \"{name}\". You find it with your strategies, where you can run the real-life check, start practice trading with fake money, "
-                      "or copy the Pine Script to TradingView. If you change something here, saving again makes a new strategy and keeps this one.", ["Change something", "Start over"])
+                      f"or copy the Pine Script to TradingView.{where} If you change something here, saving again makes a new strategy and keeps this one.", ["Change something", "Start over"])
     return strategy.id
 
 
