@@ -4,7 +4,8 @@ import subprocess
 import pytest
 
 from lab import config, publish
-from lab.strategy import load_strategy
+from lab.chat import sessions
+from lab.strategy import load_strategy, save_user_strategy
 
 SOURCE = '''from lab.indicators import signal_frame, sma
 
@@ -113,3 +114,25 @@ def test_pulling_after_the_merge_works_when_the_file_is_already_here(lab):
     git(lab.remote, "update-ref", "refs/heads/main", branches(lab)[0])
     git(lab.here, "pull", "-q", "--ff-only", "origin", "main")
     assert git(lab.here, "status", "--porcelain", "lab") == ""
+
+
+def test_a_changed_version_is_sent_as_its_own_strategy(lab):
+    first = save_user_strategy(SOURCE, "My Trend", "//@version=6\n")
+    publish.publish(first.id)
+    second = save_user_strategy(SOURCE.replace("0.02", "0.03"), "My Trend", "//@version=6\n")
+    assert second.id != first.id and publish.publish(second.id)["state"] == "sent"
+    assert len(branches(lab)) == 2
+    for id, stop in ((first.id, "0.02"), (second.id, "0.03")):
+        [branch] = [b for b in branches(lab) if b.rsplit("-", 1)[0] == f"strategy/{id}"]
+        assert stop in git(lab.remote, "show", f"{branch}:lab/strategies/user/{id}.py")
+
+
+def test_the_chat_shows_a_later_successful_try(lab):
+    add(lab)
+    lab.run.broken = True
+    publish.publish("my_trend")
+    chat = {"saved_strategy_id": "my_trend", "_private": 1}
+    assert sessions._public(chat)["github"]["state"] == "failed"
+    lab.run.broken = False
+    publish.publish_waiting()
+    assert sessions._public(chat)["github"]["state"] == "sent" and "_private" not in sessions._public(chat)
