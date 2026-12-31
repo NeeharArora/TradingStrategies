@@ -50,7 +50,7 @@ companies chart charts bar bars candle candles timeframe time frame use using al
 signal signals enter entry entries exit exits simple basic based around about after before until condition conditions indicator price prices market level value line maybe ok okay yes yeah sure
 which where will should must been thanks thank too same both all more than or into out change changed keep instead now again back single one well under s etf fund index filter
 take taking hold money kind type something thing style method system works work apply applied add include plus them they their swing scalp default suggested suggestion
-always first else otherwise plan looks look see find open opens opened closes close closed closing here end finally next""".split())
+always first else otherwise happens happen happened occurs appears plan looks look see find open opens opened closes close closed closing here end finally next""".split())
 
 
 @dataclass
@@ -427,6 +427,8 @@ class _Reader:
         size = rf"\s*(?:by\s*)?(?:more than\s*|at least\s*|over\s*)?{P}\s*%\s*(?:or more\s*)?"
         self.take(rf"(?:{SYM}\s*|\b(?:it|the price|price)\s+)?\b(?:({down})|({up})){size}(?:in|over|within|during|for|on)\s*(?:the\s*)?(?:(?:last|past|a|an|one|single|previous)\s+)*(\d+)?\s*{UNIT}\b", change)
         self.take(rf"\b(?:{down}|{up}){size}", lambda m: self.out.unclear.append(f"\"{' '.join(m.group(0).split())}\": over how many bars or days? For example \"drops 3% in 5 days\""))
+
+        self.take(rf"\b{P}\s*%\s*(?=(?:above|below|under|over|away from|from)\b)", lambda m: self.out.unclear.append(f"\"{m.group(1)}% above or below\": I cannot measure a distance from a line yet, so I only check which side the price is on"))
 
         avg = rf"(?:(?:the|its|it's|normal|usual)\s+)*(?:(\d+)[- ]*{UNIT}[- ]*)?(?:moving\s+)?(?:average|avg|normal|usual|mean)\b(?:\s+volume)?"
 
