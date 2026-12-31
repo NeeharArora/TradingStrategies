@@ -13,6 +13,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+from pandas.tseries.holiday import (AbstractHolidayCalendar, GoodFriday, Holiday, USLaborDay, USMartinLutherKingJr, USMemorialDay,
+                                    USPresidentsDay, USThanksgivingDay, nearest_workday, sunday_to_monday)
 
 from . import config, data, engine
 from .reality import clean_json
@@ -22,6 +24,17 @@ NEW_YORK = ZoneInfo("America/New_York")
 OPEN, CLOSE = pd.Timedelta(hours=9, minutes=30), pd.Timedelta(hours=16)
 _ID = re.compile(r"[a-z0-9_]{1,60}-\d{14}-[0-9a-f]{6}")
 MAX_CASH = 1e9
+
+
+class _ExchangeHolidays(AbstractHolidayCalendar):
+    """Days the New York Stock Exchange is closed."""
+    rules = [Holiday("New Year", month=1, day=1, observance=sunday_to_monday), USMartinLutherKingJr, USPresidentsDay, GoodFriday, USMemorialDay,
+             Holiday("Juneteenth", month=6, day=19, start_date="2022-01-01", observance=nearest_workday),
+             Holiday("Independence Day", month=7, day=4, observance=nearest_workday), USLaborDay, USThanksgivingDay,
+             Holiday("Christmas", month=12, day=25, observance=nearest_workday)]
+
+
+TRADING_DAY = pd.offsets.CustomBusinessDay(calendar=_ExchangeHolidays())
 
 
 def _now():
@@ -63,13 +76,13 @@ def bar_open(ts, interval):
 
 
 def next_bar(ts, interval):
-    """Stamp of the bar after this one. Weekends are skipped; holidays are not known."""
+    """Stamp of the bar after this one. Weekends and exchange holidays are skipped."""
     if interval != "1d":
         later = ts + pd.Timedelta(minutes=config.INTERVALS[interval]["minutes"])
         if later < ts.normalize() + CLOSE:
             return later
-        return (ts.normalize() + pd.offsets.BDay(1)) + OPEN
-    return ts.normalize() + pd.offsets.BDay(1)
+        return ts.normalize() + TRADING_DAY + OPEN
+    return ts.normalize() + TRADING_DAY
 
 
 def bar_text(ts, interval):

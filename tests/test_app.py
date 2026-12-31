@@ -78,6 +78,7 @@ def test_backtest_changes_with_settings_and_rejects_bad_input(api):
     assert api.post("/api/backtest", json={**body, "interval": "3s"}).status_code == 400
     assert api.post("/api/backtest", json={**body, "symbols": ["../../x"]}).status_code == 400
     assert api.post("/api/backtest", json={"strategy_id": "../server"}).status_code == 404
+    assert api.post("/api/backtest", json={**body, "settings": {"risk_per_trade": 0.05}}).status_code == 400
 
 
 def test_reality_check(api):

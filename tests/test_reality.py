@@ -169,6 +169,9 @@ def test_nearby_settings_stay_inside_limits():
 def test_when_time_runs_out_every_setting_was_still_moved_once(market, monkeypatch):
     params = {k: 10 for k in "abcdef"}
     got = reality.nearby_settings({k: {"min": 1, "max": 50, "step": 1} for k in params}, params)
+    at_limits = {"a": 1, "b": 10, "c": 50}
+    edge = reality.nearby_settings({k: {"min": 1, "max": 50, "step": 1} for k in at_limits}, at_limits)
+    assert [[k for k in p if p[k] != at_limits[k]] for _, p in edge[:3]] == [["a"], ["b"], ["c"]]
     assert len(got) == 12 and {k for _, p in got[:6] for k in p if p[k] != 10} == set(params)
     market["AAA"] = wave()
     monkeypatch.setattr(reality, "TIME_BUDGET", 0)
@@ -347,6 +350,28 @@ def test_one_broken_account_does_not_hide_the_others(desk, monkeypatch):
     assert {s["strategy_id"] for s in signals.current_signals()["signals"]} == {"fake"}
     assert paper.stop_paper(other)["status"] == "stopped"
     assert not list(config.PAPER_DIR.glob("*.tmp"))
+
+
+def test_next_bar_skips_exchange_holidays():
+    def after(day):
+        return f"{paper.next_bar(pd.Timestamp(day), '1d'):%Y-%m-%d}"
+    assert after("2026-12-31") == "2027-01-04" and after("2026-04-02") == "2026-04-06" and after("2026-11-25") == "2026-11-27"
+    assert after("2021-12-31") == "2022-01-03" and after("2026-10-09") == "2026-10-12"      # no Friday off, and Columbus Day is a trading day
+    assert paper.next_bar(pd.Timestamp("2026-12-31 15:55"), "5m") == pd.Timestamp("2027-01-04 09:30")
+    assert paper.next_bar(pd.Timestamp("2026-12-30 15:50"), "5m") == pd.Timestamp("2026-12-30 15:55")
+
+
+def test_account_started_on_a_holiday(desk, market):
+    desk.script = [0, 0, 1, 1]
+    index = pd.DatetimeIndex(["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04"], name="date")
+    full = daily([100.0] * 4, spread=0.0).set_axis(index)
+    market["AAA"] = full.iloc[:3]
+    desk.clock("2027-01-01 12:00")
+    id = paper.start_paper(desk.strategy)["id"]
+    row = only(signals.current_signals())
+    assert row["action"] == "BUY" and "2027-01-04 09:30" in row["text"] and "passed" not in row["text"]
+    market["AAA"] = full
+    assert [t["entry_time"] for t in ok(paper.get_paper(id))["trades"]] == ["2027-01-04"]
 
 
 # ---------- alerts ----------

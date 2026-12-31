@@ -202,6 +202,9 @@ class RunBody(BaseModel):
             raise ValueError("That bar size is not supported.")
         if self.symbols is not None and not 1 <= len(self.symbols) <= 20:
             raise ValueError("Choose between 1 and 20 symbols.")
+        for key, limit in (("risk_per_trade", config.RISK_PER_TRADE), ("max_open_risk", config.MAX_OPEN_RISK)):
+            if float((self.settings or {}).get(key) or 0) > limit + 1e-9:
+                raise ValueError(f"Your limit is {limit:.0%} of the account. You can change it in lab/config.py.")
         return {"params": self.params, "symbols": self.symbols, "interval": self.interval}
 
 

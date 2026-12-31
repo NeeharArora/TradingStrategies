@@ -160,7 +160,7 @@ def check_fees(base, doubled, cost_bps):
 
 def nearby_settings(meta_params, params, limit=MAX_VARIATIONS):
     """[(label, params)] with one number setting moved about 20% down or up, inside its limits."""
-    out = []
+    moves = []   # one list per setting
     for key, value in params.items():
         spec = meta_params.get(key, {})
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -168,6 +168,7 @@ def nearby_settings(meta_params, params, limit=MAX_VARIATIONS):
         whole = isinstance(value, int)
         step = _num(spec.get("step")) or (1 if whole else 0)
         lo, hi = _num(spec.get("min")), _num(spec.get("max"))
+        found = []
         for sign in (-1, 1):
             move = abs(value) * NUDGE
             if step:
@@ -177,11 +178,11 @@ def nearby_settings(meta_params, params, limit=MAX_VARIATIONS):
             new = new if hi is None else min(hi, new)
             new = int(round(new)) if whole else round(float(new), 10)
             if new != value:
-                out.append((f"{spec.get('label', key)} = {new:g}", {**params, key: new}))
-    if len(out) > limit:   # too many settings: spread the runs evenly over all of them
-        out = [out[int(i)] for i in np.linspace(0, len(out) - 1, limit).round()]
-    first = [x for i, x in enumerate(out) if i % 4 in (0, 3)]   # one move per setting first, in case time runs out
-    return first + [x for x in out if x not in first]
+                found.append((f"{spec.get('label', key)} = {new:g}", {**params, key: new}))
+        if found:
+            moves.append(found if len(moves) % 2 == 0 else found[::-1])   # down first, then up first, and so on
+    # Every setting is moved once before any is moved twice, in case time runs out.
+    return ([m[0] for m in moves] + [m[1] for m in moves if len(m) > 1])[:limit]
 
 
 def check_nearby(returns, base_return, skipped=0, late=0):
@@ -319,7 +320,7 @@ def check_no_peeking(look):
 # ---------- the verdict ----------
 
 def decide(checks, n_trades, days, total_return, after_return, split_text):
-    """(verdict, headline). Peeking comes first, then too few trades, then a loss on the later data."""
+    """(verdict, headline). Peeking comes first, then too few trades, then a loss on the later data or over the whole test."""
     by = {c["id"]: c for c in checks}
     n_pass, total = sum(c["status"] == "pass" for c in checks), len(checks)
     if by["no_peeking"]["status"] == "fail":
@@ -328,15 +329,14 @@ def decide(checks, n_trades, days, total_return, after_return, split_text):
         return "not_enough_data", f"Too few trades to judge: it finished {n_trades} in {_span(days)}, and at least {config.MIN_TRADES} are needed."
     if after_return is not None and after_return < 0:
         return "failed", f"It did not hold up: on the later data (from {split_text}) it lost {_pct(-after_return)}."
+    if total_return <= 0:
+        return "failed", f"It {_moved(total_return)} over the whole test, after fees. Only {n_pass} of {total} checks passed."
     fails = [c for c in checks if c["status"] == "fail"]
     warns = [c for c in checks if c["status"] == "warn"]
     solid = by["enough_trades"]["status"] == by["holdout"]["status"] == "pass"
     if not fails and solid and n_pass >= total - 1:
         extra = f" One weak spot: {warns[0]['_worry']}." if warns else ""
         return "passed", f"It held up on past data: {n_pass} of {total} checks passed over {_span(days)}.{extra} That is encouraging, not a promise."
-    if total_return <= 0:
-        return "mixed", (f"Not convincing: it {_moved(total_return)} over the whole test, even though it did not lose on the later data. "
-                         f"Only {n_pass} of {total} checks passed.")
     worries = [c["_worry"] for c in fails + warns if c["_worry"]][:2]
     return "mixed", f"Mixed result: {n_pass} of {total} checks passed. Main worry: {' and '.join(worries)}."
 
