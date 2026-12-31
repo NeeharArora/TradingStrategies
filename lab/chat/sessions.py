@@ -66,10 +66,12 @@ def _public(state):
 
 # ---------------------------------------------------------------- the chat
 
-def start_chat() -> dict:
-    state = {"chat_id": secrets.token_hex(8), "mode": chat_mode(), "title": "New strategy", "stage": "asking", "messages": [], "spec": {}, "draft": None,
+def start_chat(mode: str | None = None) -> dict:
+    """mode="guided" starts the guided chat even when Claude is connected."""
+    claude = None if mode == "guided" else _claude()
+    state = {"chat_id": secrets.token_hex(8), "mode": "claude" if claude else "guided", "title": "New strategy", "stage": "asking", "messages": [], "spec": {}, "draft": None,
              "saved_strategy_id": None, "updated": ""}
-    (_claude() or guided).start(state)
+    (claude or guided).start(state)
     _store(state)
     return _public(state)
 
@@ -105,7 +107,10 @@ def send_message(chat_id: str, text: str) -> dict:
             guided.say(state, "Claude is not available any more, so I continue in guided mode. Please describe the strategy once more.")
             guided.start(state)
         else:
+            before = state["draft"]
             action = provider.reply(state, text)
+            if state["draft"] is not before:                           # a new draft is not the one that was saved
+                state["saved_strategy_id"] = None
             if action and action[0] == "save":
                 try:
                     _save(state, action[1])

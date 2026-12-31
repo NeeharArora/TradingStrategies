@@ -31,7 +31,12 @@ All of these are in `lab/config.py`.
 Measured on 30 December 2026. The app keeps the bars it has already downloaded, so the short histories grow as you use it. A result on 60 days says much less than one on 10 years.
 
 ## What powers the chat
-The chat runs on this PC and needs no key. It is not an AI: it recognises the indicators and phrases listed in its replies, asks about anything missing, and tells you which part of a sentence it could not use. The code has a slot for a Claude version (`lab/chat/sessions.py`), but that version is not built yet.
+There are two versions, and the label at the top of the chat shows which one is answering.
+
+- **Claude** understands any idea you can describe, asks about what is missing, and writes the strategy. It needs an API key from the [Claude Console](https://platform.claude.com/keys/api-keys): open the file `.env` in this folder with Notepad (copy `.env.example` if it is not there), paste the key after `ANTHROPIC_API_KEY=`, and save. The app picks it up without a restart. What you type is sent to Anthropic, and each answer uses a little of your API credit.
+- **Guided** needs no key and is free. It is not an AI: it recognises the indicators and phrases listed in its replies, asks about anything missing, and tells you which part of a sentence it could not use. It answers when there is no key, and you can choose it on the Build page.
+
+Whichever one writes the strategy, the app itself checks the code, tests it in a separate process and refuses to save it when it fails or looks at future prices. The numbers always come from that test. The key stays in `.env` on this PC and is never sent to GitHub.
 
 ## Saving your strategies to GitHub
 Strategies you save are files in `lab/strategies/user`. They reach GitHub only when they are committed and pushed. Your password, chats, practice accounts and downloaded prices stay on this PC.

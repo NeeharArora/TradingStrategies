@@ -15,6 +15,9 @@ YES = re.compile(r"(?:yes|yeah|yep|yup|y|ok|okay|sure|fine|default|the default|s
 NO = re.compile(r"(?:no|nope|none|nothing|no thanks|skip|no extra filter|no filter)[.! ]*", re.I)
 BUILD = re.compile(r"(?:(?:yes|ok|okay|yep|sure)[, ]*)?(?:build|test|run|create|go|start|make|do)(?: (?:it|and test it|and build it|now|ahead|the strategy|the test))*[.! ]*", re.I)
 
+START_OVER = re.compile(r"(?:please )?(?:start over|restart|reset|start again|new strategy|begin again)[.! ]*", re.I)
+SAVE = re.compile(r"(?:yes[, ]*)?(?:please )?save(?: (?:it|this|the strategy|this strategy))?(?: (?:as|with the name|and call it|named|called) (.+?))?[.! ]*", re.I)
+
 
 def say(state, text, options=(), multi=False):
     state["messages"].append({"role": "assistant", "text": text, "options": list(options), "multi": multi})
@@ -375,9 +378,9 @@ def reply(state, text):
     """Handle one message. Returns ("save", name or None) when the user asks to save, otherwise None."""
     spec, low = state["spec"], re.sub(r"\s+", " ", text.strip().lower())
     pending = spec["pending"]
-    if re.fullmatch(r"(?:please )?(?:start over|restart|reset|start again|new strategy|begin again)[.! ]*", low):
+    if START_OVER.fullmatch(low):
         return start(state)
-    m = re.fullmatch(r"(?:yes[, ]*)?(?:please )?save(?: (?:it|this|the strategy|this strategy))?(?: (?:as|with the name|and call it|named|called) (.+?))?[.! ]*", text.strip(), re.I)
+    m = SAVE.fullmatch(text.strip())
     if m:
         if state["draft"] and state["stage"] in ("ready", "saved"):
             return "save", m.group(1)
