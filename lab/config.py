@@ -15,6 +15,11 @@ ENV_FILE = ROOT / ".env"
 
 AUTH_FILE = DATA / "auth.json"     # hash of the login password, never committed
 
+# Saved strategies are sent here as pull requests (lab/publish.py)
+GITHUB_REPO = "NeeharArora/TradingStrategies"
+GITHUB_NAME = "Neehar"
+GITHUB_EMAIL = "87153647+NeeharArora@users.noreply.github.com"   # GitHub's own no-reply address, so no private email is published
+
 HOST = "127.0.0.1"
 PORT = 8010
 
