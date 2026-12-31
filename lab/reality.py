@@ -199,7 +199,7 @@ def check_nearby(returns, base_return, skipped=0):
     if skipped:
         text += f" {skipped} more could not be run."
     status = "pass" if share >= 0.8 else "warn" if share >= 0.5 else "fail"
-    return _check("nearby_settings", name, status, text, why, f"only {good} of {len(returns)} nearby settings made money")
+    return _check("nearby_settings", name, status, text, why, f"{f'only {good}' if good else 'none'} of {len(returns)} nearby settings made money")
 
 
 def period_profits(series, interval, days):
@@ -307,21 +307,20 @@ def check_luck(base):
 def check_no_peeking(look):
     name = "Does not peek at the future"
     why = "In real life nobody knows tomorrow's price. A test that uses it by mistake shows profits that can never happen."
-    detail = str(look.get("detail") or "").strip()
+    detail = str(look.get("detail") or "").strip()   # the engine words it, including the bar where a signal changed
     if look.get("ok"):
-        return _check("no_peeking", name, "pass", f"The signals stay the same when later prices are hidden. {detail}".strip(), why)
-    return _check("no_peeking", name, "fail", f"The signals change when later prices are hidden, so it uses information from the future. {detail}".strip(), why,
-                  "it uses prices from the future")
+        return _check("no_peeking", name, "pass", detail or "The signals stay the same when later prices are hidden.", why)
+    return _check("no_peeking", name, "fail", detail or "The signals change when later prices are hidden.", why, "it seems to use future prices")
 
 
 # ---------- the verdict ----------
 
-def decide(checks, n_trades, days, after_return, split_text):
+def decide(checks, n_trades, days, total_return, after_return, split_text):
     """(verdict, headline). Peeking comes first, then too few trades, then a loss on the later data."""
     by = {c["id"]: c for c in checks}
     n_pass, total = sum(c["status"] == "pass" for c in checks), len(checks)
     if by["no_peeking"]["status"] == "fail":
-        return "failed", "These results cannot be trusted: the strategy uses prices from the future, which is impossible in real life."
+        return "failed", "These results cannot be trusted: the strategy did not pass the test that it only uses prices known at the time."
     if n_trades < config.MIN_TRADES:
         return "not_enough_data", f"Too few trades to judge: it finished {n_trades} in {_span(days)}, and at least {config.MIN_TRADES} are needed."
     if after_return is not None and after_return < 0:
@@ -332,6 +331,9 @@ def decide(checks, n_trades, days, after_return, split_text):
     if not fails and solid and n_pass >= total - 1:
         extra = f" One weak spot: {warns[0]['_worry']}." if warns else ""
         return "passed", f"It held up on past data: {n_pass} of {total} checks passed over {_span(days)}.{extra} That is encouraging, not a promise."
+    if total_return <= 0:
+        return "mixed", (f"Not convincing: it {_moved(total_return)} over the whole test, even though it did not lose on the later data. "
+                         f"Only {n_pass} of {total} checks passed.")
     worries = [c["_worry"] for c in fails + warns if c["_worry"]][:2]
     return "mixed", f"Mixed result: {n_pass} of {total} checks passed. Main worry: {' and '.join(worries)}."
 
@@ -382,7 +384,7 @@ def check_strategy(strategy, params=None, symbols=None, interval=None):
               check_luck(base),
               check_no_peeking(look)]
     after_return = _num(after["metrics"].get("total_return")) if after else None
-    verdict, headline = decide(checks, n, days, after_return, split_text)
+    verdict, headline = decide(checks, n, days, _num(base["metrics"].get("total_return")) or 0.0, after_return, split_text)
     disclaimer = DISCLAIMER
     if companies:
         disclaimer += " The companies tested were chosen because they are big today, which makes past results look better than they would have been."

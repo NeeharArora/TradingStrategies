@@ -5,9 +5,9 @@
 // Results can differ slightly from the app: TradingView uses its own prices, and tests one symbol at a time
 // with the whole account, while the app shares one account between all symbols.
 // TradingView trades whole shares only for stocks and funds, while the app also trades parts of a share. With 1000 dollars
-// an expensive symbol such as SPY may show few or no trades: raise "Initial capital" in Settings > Properties
-// (for example to 100000) and compare the percentages. This is a test only and places no real orders.
-strategy("Opening Range Breakout (Strategy Lab)", overlay = true, initial_capital = 1000, commission_type = strategy.commission.percent, commission_value = 0.1, pyramiding = 0, margin_long = 0, margin_short = 0)
+// most trades would round down to zero shares, so this script starts with 100000. Compare the percentages, not the dollars.
+// This is a test only and places no real orders.
+strategy("Opening Range Breakout (Strategy Lab)", overlay = true, initial_capital = 100000, commission_type = strategy.commission.percent, commission_value = 0.1, pyramiding = 0, margin_long = 0, margin_short = 0)
 
 // Settings
 int rangeMinutes = input.int(30, "Opening range (minutes)", minval = 15, maxval = 60, step = 15)

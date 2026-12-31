@@ -43,6 +43,7 @@ Menu names may differ a little from what you see.
 
 ## Why TradingView's results may not match this app
 
+- **Whole shares only.** TradingView does not buy part of a share, and this app does. With $1,000 most trades would round down to zero shares, so exported scripts start with $100,000. Compare percentages, not dollars.
 - **Different price source.** Free US stock prices come from Cboe ([source](https://www.tradingview.com/support/solutions/43000473924-is-us-stock-market-data-free-by-default/)).
 - **Different amount of history.** A longer or shorter period gives different trades ([bar limits](https://www.tradingview.com/support/solutions/43000480679-historical-intraday-data-bars-and-limits-explained/)).
 - **Dividends.** TradingView has an on/off setting that changes past prices for dividends ([source](https://www.tradingview.com/support/solutions/43000590597-how-to-adjust-data-for-dividends/)). Yahoo also offers an "adjusted close" ([source](https://help.yahoo.com/kb/SLN28256.html)).

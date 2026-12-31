@@ -7,7 +7,8 @@ What happens on each bar t, in this order (the signal used is always the one fro
   4. During the bar: stops first, then targets (so if a bar touches both, the stop is assumed).
   5. On the last bar of the day, if flat_at_close: close everything at the close.
   6. At the close: value the account.
-The signal before the test period counts as 0, so the first possible fill is the open of the second bar.
+Only signals from bars inside the test period are traded, so the first possible fill is the open of its second bar.
+A signal that was already on before the period is not a new signal: the engine waits until it changes.
 """
 import math
 
@@ -220,6 +221,7 @@ def run_backtest(prices, signals, *, interval="1d", start=None, end=None, flat_a
 
     # Plain lists: much faster than pandas for reading one number at a time.
     O, H, L, C, SIG, STOP, TARGET = {}, {}, {}, {}, {}, {}, {}
+    before = dict.fromkeys(symbols, 0)    # the signal on the last bar before the test period
     for s in symbols:
         df = frames[s]
         O[s], H[s], L[s], C[s] = (df[c].to_numpy(dtype=float)[a:b].tolist() for c in ("open", "high", "low", "close"))
@@ -233,6 +235,7 @@ def run_backtest(prices, signals, *, interval="1d", start=None, end=None, flat_a
         if not cfg["allow_short"]:
             raw = np.maximum(raw, 0)
         SIG[s] = raw[a:b].tolist()
+        before[s] = int(raw[a - 1]) if a else 0
         for col, store in (("stop_pct", STOP), ("target_pct", TARGET)):
             store[s] = f[col].to_numpy(dtype=float)[a:b].tolist() if col in f else [math.nan] * n
 
@@ -271,7 +274,7 @@ def run_backtest(prices, signals, *, interval="1d", start=None, end=None, flat_a
                 elif p["target"] is not None and (o - p["target"]) * p["side"] >= 0:
                     close(s, o, t, "target", True)
             # 3. new entries, all sized from the account value at this open
-            wanted = [s for s in symbols if SIG[s][t - 1] and SIG[s][t - 1] != (SIG[s][t - 2] if t > 1 else 0)]
+            wanted = [s for s in symbols if SIG[s][t - 1] and SIG[s][t - 1] != (SIG[s][t - 2] if t > 1 else before[s])]
             if wanted:
                 account = cash + sum(p["side"] * p["shares"] * O[s][t] for s, p in pos.items())
                 fees_now = 0.0
@@ -347,13 +350,18 @@ def run_backtest(prices, signals, *, interval="1d", start=None, end=None, flat_a
     else:
         first, last = (_fmt(_stamp(x), interval) if x is not None else "" for x in (start, end))
     done = metrics["num_trades"]
+    warnings = _warnings(symbols, interval, days, trading_days, done, trades, over, risk_limit, skipped, default_stops, ruined)
+    unchanged = [s for s in symbols if n and before[s] and all(x == before[s] for x in SIG[s])]
+    if unchanged:
+        warnings.append(f"The signal for {_names(unchanged)} was already on before the test began and never changed, so there was no "
+                        "new signal to trade.")
     return _clean({
         "symbols": symbols, "interval": interval, "start": first, "end": last, "days": days, "bars": n,
         "period_text": f"{_length_text(days, trading_days)} of {_bar_text(interval)}, {_plural(done, 'trade')}",
         "settings": cfg, "metrics": metrics, "benchmark_metrics": {k: bench_all[k] for k in BENCHMARK_KEYS},
         "series": _series(eq, bench, cash0, interval), "yearly_returns": yearly, "monthly_returns": monthly,
         "trades": trades, "open_positions": open_positions,
-        "warnings": _warnings(symbols, interval, days, trading_days, done, trades, over, risk_limit, skipped, default_stops, ruined),
+        "warnings": warnings,
     })
 
 

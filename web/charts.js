@@ -248,6 +248,5 @@ export function sparkline(values, label) {
   const y = (v) => 3 + (hi === lo ? 0.5 : (hi - v) / (hi - lo)) * (h - 6);
   const d = pts.map((v, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * w).toFixed(1)},${y(v).toFixed(1)}`).join('');
   return svg('svg', { class: 'spark', viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': label },
-    svg('path', { class: 'area s1', d: `${d}L${w},${h}L0,${h}Z` }),
     svg('path', { class: 'line s1', d, 'vector-effect': 'non-scaling-stroke' }));
 }

@@ -184,7 +184,7 @@ def test_pine_matches_settings(id):
     s = load_strategy(id)
     pine = s.pine
     assert pine and pine.startswith("//@version=6")
-    for text in ("initial_capital = 1000", "commission_value = 0.1", "pyramiding = 0", "strategy.exit("):
+    for text in ("initial_capital = 100000", "commission_value = 0.1", "pyramiding = 0", "strategy.exit("):
         assert text in pine
     inputs = {label: (float(default), float(lo), float(hi)) for default, label, lo, hi in
               re.findall(r'input\.(?:int|float)\(([\d.]+), "([^"]+)", minval = ([\d.]+), maxval = ([\d.]+)', pine)}

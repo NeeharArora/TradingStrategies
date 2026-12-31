@@ -84,7 +84,7 @@ a { color: var(--accent); }
 input, select, textarea { width: 100%; min-height: 38px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 input[type="checkbox"] { width: 18px; min-height: 18px; height: 18px; margin: 0; accent-color: var(--accent-fill); }
 textarea { resize: vertical; }
-.field { display: grid; gap: 4px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .field > label, .field > .label { font-size: 13px; font-weight: 600; }
 .field .hint { font-size: 12.5px; color: var(--ink-2); }
 .check { display: flex; gap: 9px; align-items: center; font-size: 14px; }
@@ -143,10 +143,13 @@ a.card:hover, .card[aria-current="true"] { border-color: var(--accent); }
 .stat .sub { font-size: 12.5px; color: var(--ink-2); font-weight: 400; display: block; line-height: 1.4; }
 
 /* Strategy page */
-.split { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 36px; align-items: start; }
-.settings { display: grid; gap: 15px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px; align-items: start; }
+.settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.split.wide { grid-template-columns: minmax(0, 1fr); }
+.split.wide > aside { display: none; }
 .settings hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+input[type="date"] { padding: 7px 6px; font-size: 13.5px; }
 .add { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .rules { padding-left: 20px; display: grid; gap: 4px; max-width: 80ch; }
 .lead { font-size: 17px; max-width: 72ch; }
@@ -185,8 +188,8 @@ tbody th { font-weight: 550; }
 .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .measures td:last-child { color: var(--ink-2); min-width: 220px; }
-.months { min-width: 720px; border-collapse: separate; border-spacing: 2px; }
-.months th, .months td { border: 0; padding: 5px 6px; border-radius: 4px; font-size: 13px; }
+.months { min-width: 620px; border-collapse: separate; border-spacing: 2px; }
+.months th, .months td { border: 0; padding: 5px 4px; border-radius: 4px; font-size: 12px; }
 .months td { background: color-mix(in srgb, var(--tone, transparent) var(--mix, 0%), var(--sunken)); }
 .months td.none, .months td.total { background: none; }
 .months td.total { font-weight: 650; }
@@ -199,6 +202,7 @@ pre { margin: 12px 0 0; padding: 16px; max-height: 560px; overflow: auto; border
 .checks { list-style: none; display: grid; }
 .checks li { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 14px; padding: 14px 0; border-top: 1px solid var(--line); }
 .mark { display: inline-flex; gap: 7px; align-items: center; font-weight: 650; }
+.checks .mark { align-self: start; }
 .is-pass { color: var(--good-ink); } .is-warn { color: var(--warn-ink); } .is-fail { color: var(--bad-ink); } .is-none { color: var(--ink-2); }
 
 /* Chat */
@@ -211,6 +215,7 @@ pre { margin: 12px 0 0; padding: 16px; max-height: 560px; overflow: auto; border
 .compose { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 12px; border-top: 1px solid var(--line); align-items: end; }
 .compose textarea { resize: none; min-height: 42px; }
 .draft { display: grid; gap: 18px; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding: 2px 4px 4px 2px; }
+.draft .stats.big { grid-template-columns: 1fr 1fr; }
 .draft .measures td:last-child { display: none; } .draft .measures th:last-child { display: none; }
 .save { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
 .list { list-style: none; border-top: 1px solid var(--line); }

@@ -40,7 +40,6 @@ const plain = (v, d) => Math.abs(v).toLocaleString('en-US', { minimumFractionDig
 const signed = (v, text, plus) => `${v < 0 && /[1-9]/.test(text) ? '-' : plus && v > 0 ? '+' : ''}${text}`;
 const money = (v, plus) => isNum(v) ? signed(v, `$${plain(v, 2)}`, plus) : '–';
 const pct = (v, plus) => isNum(v) ? signed(v, `${plain(v * 100, 1)}%`, plus) : '–';
-const fine = (v, plus) => isNum(v) ? signed(v, `${plain(v * 100, Math.abs(v) < 0.01 ? 2 : 1)}%`, plus) : '–';   // small per-trade amounts
 const num = (v, d = 2) => isNum(v) ? signed(v, plain(v, d)) : '–';
 const shares = (v) => isNum(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 4 }) : '–';
 const axisMoney = (v) => `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) < 10 ? 2 : 0 })}`;
@@ -81,7 +80,7 @@ async function api(path, { method = 'GET', body } = {}) {
 const post = (path, body = {}) => api(path, { method: 'POST', body });
 
 // ?demo=1 only: answers from web/fixtures. Nothing here runs without the switch.
-const demo = { loggedIn: DEMO === '1', chat: null };
+const demo = { loggedIn: DEMO === '1', fresh: DEMO === 'setup', chat: null };
 async function demoApi(path, method, body) {
   const file = async (name) => {
     const res = await fetch(`/web/fixtures/${name}.json`);
@@ -90,9 +89,9 @@ async function demoApi(path, method, body) {
   };
   await wait(150);
   const [, , root, id, action] = path.split('/');
-  if (root === 'auth') return { setup_needed: DEMO === 'setup' && !demo.loggedIn, logged_in: demo.loggedIn };
+  if (root === 'auth') return { setup_needed: demo.fresh, logged_in: demo.loggedIn };
   if (root === 'login' && body.password === 'wrong') throw new Error('That password is not right.');
-  if (root === 'login' || root === 'setup') { demo.loggedIn = true; return { ok: true }; }
+  if (root === 'login' || root === 'setup') { demo.loggedIn = true; demo.fresh = false; return { ok: true }; }
   if (root === 'logout') { demo.loggedIn = false; return { ok: true }; }
   if (root === 'strategies') return method === 'DELETE' ? { ok: true } : file(id ? `strategy_${id}` : 'strategies');
   if (root === 'backtest') { await wait(1500); return (await file(`strategy_${body.strategy_id}`)).result || file('result_new'); }
@@ -191,7 +190,7 @@ const warningsNote = (r) => list(r.warnings).length ? note('warn', h('h3', null,
 function equityChart(series, { split, height } = {}) {
   const dates = list(series?.dates);
   if (dates.length < 2) return h('p', { class: 'muted' }, 'Not enough prices yet to draw a chart.');
-  const lines = [{ ...S, values: list(series.equity), area: true }];
+  const lines = [{ ...S, values: list(series.equity) }];
   if (list(series.benchmark).length) lines.push({ ...B, values: series.benchmark });
   const last = (v) => money(v[v.length - 1]);
   return h('div', null, legend(lines.map((l) => ({ ...l, value: last(l.values) }))),
@@ -245,7 +244,7 @@ function tradesTable(trades, limit = 100) {
     h('td', { class: 'nowrap' }, dateText(t.entry_time)), h('td', { class: 'n' }, money(t.entry_price)),
     h('td', { class: 'nowrap' }, t.exit_time ? dateText(t.exit_time) : '–'), h('td', { class: 'n' }, money(t.exit_price)),
     h('td', { class: 'n' }, money(t.stop_price)), h('td', { class: 'n' }, money(t.target_price)), h('td', { class: 'n' }, money(t.value)),
-    h('td', { class: `n ${tone(t.pnl)}` }, money(t.pnl, true)), h('td', { class: 'n' }, fine(t.account_pct, true)), h('td', { class: 'nowrap' }, REASONS[t.reason] || t.reason || '–'));
+    h('td', { class: `n ${tone(t.pnl)}` }, money(t.pnl, true)), h('td', { class: 'n' }, pct(t.account_pct, true)), h('td', { class: 'nowrap' }, REASONS[t.reason] || t.reason || '–'));
   add(body, rows.slice(0, limit).map(line));
   const cols = [['Market'], ['Side'], ['Opened'], ['Price in', 1], ['Closed'], ['Price out', 1], ['Stop', 1], ['Target', 1], ['Size', 1], ['Profit or loss', 1], ['Of account', 1], ['Why it closed']];
   const table = h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Trades' }, h('table', null, h('thead', null, h('tr', null, cols.map(([c, n]) => h('th', { scope: 'col', class: n ? 'n' : null }, c)))), body));
@@ -411,7 +410,7 @@ function field(label, control, hint) {
   const id = control.id || (control.id = `f${Math.random().toString(36).slice(2, 9)}`);
   return h('div', { class: 'field' }, h('label', { for: id }, label), control, hint && h('span', { class: 'hint' }, hint));
 }
-function settingsForm(s, onrun) {
+function settingsForm(s, onrun, reveal) {
   const cfg = state.health?.config || {};
   const params = {};
   const used = s.result?.params || {};
@@ -450,17 +449,18 @@ function settingsForm(s, onrun) {
   interval.value = s.result?.interval || s.interval;
   const fee = h('input', { type: 'number', required: true, min: 0, max: 5, step: 'any', value: +((cfg.cost_bps ?? 10) / 100).toFixed(4) });
   const cash = h('input', { type: 'number', required: true, min: 1, step: 'any', value: cfg.initial_cash ?? 1000 });
-  const risk = h('input', { type: 'number', required: true, min: 0.01, max: 5, step: 'any', value: +((cfg.risk_per_trade ?? 0.01) * 100).toFixed(4) });
+  const risk = h('input', { type: 'number', required: true, min: 0.01, max: 1, step: 'any', value: +((cfg.risk_per_trade ?? 0.01) * 100).toFixed(4) });
   const short = h('input', { type: 'checkbox' });
   short.checked = cfg.allow_short ?? true;
   const run = h('button', { type: 'submit', class: 'btn primary wide' }, 'Run test');
   const form = h('form', { class: 'settings', 'aria-label': 'Test settings', onsubmit: (e) => { e.preventDefault(); if (check()) onrun(run); } },
     h('h2', null, 'Settings'), paramFields, paramFields.length > 0 && h('hr'), markets, field('Bar size', interval),
     h('div', { class: 'two wide' }, field('From', start), field('To', end)), h('span', { class: 'hint muted small wide' }, 'Leave the dates empty to use as much history as this bar size normally has.'), h('hr'),
-    field('Fee on each buy and sell (%)', fee), field('Starting cash ($)', cash), field('Most one trade may lose (%)', risk, 'of the account, at its stop'),
+    field('Fee on each buy and sell (%)', fee), field('Starting cash ($)', cash), field('Most one trade may lose (%)', risk, 'of the account, at its stop. Your limit is 1%.'),
     s.direction !== 'long' && h('label', { class: 'check' }, short, 'Allow short trades'), run,
     button('Back to default settings', () => route(), 'quiet slim wide'));
   function check() {
+    if (!symbols.length || !form.checkValidity()) reveal();   // the form is hidden on the Trades and Code tabs
     if (!symbols.length) { toast('Add at least one market first.'); newSym.focus(); return false; }
     if (start.value && end.value && start.value >= end.value) { toast('The From date must be before the To date.'); start.focus(); return false; }
     return form.reportValidity();
@@ -480,7 +480,7 @@ async function strategyView(id, alive) {
     testing = true; problem = null;
     form.run.disabled = true;
     form.run.textContent = 'Testing…';
-    if (!['results', 'trades'].includes(view.current)) view.pick('results'); else view.refresh();
+    view.pick('results');
     try { result = await post('/api/backtest', form.full()); if (alive()) toast('Test finished'); } catch (err) { problem = err; }
     testing = false;
     if (!alive()) return;
@@ -488,7 +488,8 @@ async function strategyView(id, alive) {
     form.run.textContent = 'Run test';
     view.buttons[1].textContent = tradesLabel();
     view.refresh();
-  });
+  }, () => { if (split.classList.contains('wide')) view.pick('results'); });
+  const split = h('div', { class: 'split' });
   const tradesLabel = () => `Trades${result ? ` (${list(result.trades).length.toLocaleString('en-US')})` : ''}`;
   const wrap = (content) => h('div', { class: 'stack', style: 'gap:20px;margin-top:22px' }, testing && working('Testing on past prices. This can take up to 20 seconds.'),
     problem && note('error', h('strong', null, 'The test did not finish. '), problem.message),
@@ -515,7 +516,7 @@ async function strategyView(id, alive) {
       code.pick('py');
       return h('div', { style: 'margin-top:14px' }, code.bar, code.panel);
     } },
-  ], 'Strategy details');
+  ], 'Strategy details', (t) => split.classList.toggle('wide', t === 'trades' || t === 'code'));   // wide tables get the full width
   view.pick('results');
 
   const practise = button('Practise with fake money', async () => {
@@ -531,7 +532,7 @@ async function strategyView(id, alive) {
   return [head(s.name, h('p', null, s.description), [button('Does it work in real life?', runCheck, 'primary'), practise, remove], ['Strategies', '#/']),
     h('div', { class: 'row', style: 'margin:-10px 0 18px' }, tag(s.style || 'Swing'), tag(s.category || 'Other', 'plain'), tag({ long: 'Buys only', short: 'Shorts only' }[s.direction] || 'Buys and shorts', 'plain'), s.flat_at_close && tag('Closes everything each day', 'plain')),
     list(s.rules).length > 0 && h('section', { style: 'margin-bottom:26px' }, h('h2', { style: 'margin-bottom:6px' }, 'Rules in plain English'), h('ol', { class: 'rules' }, s.rules.map((r) => h('li', null, r)))),
-    h('div', { class: 'split' }, h('div', { style: 'min-width:0' }, view.bar, view.panel), h('aside', null, form.form))].filter(Boolean);
+    add(split, [h('div', { style: 'min-width:0' }, view.bar, view.panel), h('aside', null, form.form)])].filter(Boolean);
 }
 
 const VERDICTS = { passed: ['pass', 'Passed'], mixed: ['warn', 'Mixed'], failed: ['fail', 'Failed'], not_enough_data: ['none', 'Not enough data'] };
@@ -642,7 +643,7 @@ async function chatView(id, alive) {
       { id: 'rules', label: 'Rules', view: () => h('div', { style: 'margin-top:16px' }, list(d.rules).length ? h('ol', { class: 'rules' }, d.rules.map((r) => h('li', null, r))) : h('p', { class: 'muted' }, 'No rules yet.')) },
       { id: 'py', label: 'Python code', view: () => pythonView(d.code) }, { id: 'pine', label: 'Pine Script', view: () => pineView(d.pine) }], 'Draft', (t) => { draftTab = t; });
     view.pick(!d.result && draftTab === 'results' ? 'rules' : draftTab);
-    side.replaceChildren(...[h('h2', null, d.name || 'Your strategy'),
+    side.replaceChildren(...[h('h2', null, 'Your strategy'),
       problems.length > 0 && note('error', h('h3', null, 'This draft has problems'), h('ul', null, problems.map((p) => h('li', null, p)))),
       unsafe && note('error', h('strong', null, 'It uses prices from the future, so its results cannot be trusted. '), d.lookahead.detail),
       chat.saved_strategy_id ? note('info', 'Saved. ', h('a', { href: `#/strategy/${encodeURIComponent(chat.saved_strategy_id)}` }, 'Open the strategy')) : saveForm,
