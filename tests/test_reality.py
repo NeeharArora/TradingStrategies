@@ -160,10 +160,20 @@ def test_intraday_split_is_between_days_and_short_history_cannot_pass(market):
 def test_nearby_settings_stay_inside_limits():
     meta = {"a": {"min": 2, "max": 11, "step": 1}, "b": {"min": 0.5, "max": 3.0, "step": 0.1}, "on": {}, "small": {"min": 1, "max": 9, "step": 1}}
     got = [p for _, p in reality.nearby_settings(meta, {"a": 10, "b": 2.0, "on": True, "small": 1})]
-    assert [p["a"] for p in got if p["a"] != 10] == [8, 11] and [p["b"] for p in got if p["b"] != 2.0] == [1.6, 2.4]
+    assert sorted(p["a"] for p in got if p["a"] != 10) == [8, 11] and sorted(p["b"] for p in got if p["b"] != 2.0) == [1.6, 2.4]
     assert [p["small"] for p in got if p["small"] != 1] == [2] and all(p["on"] is True for p in got)
     many = {f"p{i}": 10 for i in range(20)}
     assert len(reality.nearby_settings({k: {"min": 1, "max": 50, "step": 1} for k in many}, many)) == reality.MAX_VARIATIONS
+
+
+def test_when_time_runs_out_every_setting_was_still_moved_once(market, monkeypatch):
+    params = {k: 10 for k in "abcdef"}
+    got = reality.nearby_settings({k: {"min": 1, "max": 50, "step": 1} for k in params}, params)
+    assert len(got) == 12 and {k for _, p in got[:6] for k in p if p[k] != 10} == set(params)
+    market["AAA"] = wave()
+    monkeypatch.setattr(reality, "TIME_BUDGET", 0)
+    c = checks(reality.check_strategy(SWING))["nearby_settings"]
+    assert c["status"] == "warn"
 
 
 def test_luck_is_repeatable_and_sensible():

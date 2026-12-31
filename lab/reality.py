@@ -180,15 +180,16 @@ def nearby_settings(meta_params, params, limit=MAX_VARIATIONS):
                 out.append((f"{spec.get('label', key)} = {new:g}", {**params, key: new}))
     if len(out) > limit:   # too many settings: spread the runs evenly over all of them
         out = [out[int(i)] for i in np.linspace(0, len(out) - 1, limit).round()]
-    return out
+    first = [x for i, x in enumerate(out) if i % 4 in (0, 3)]   # one move per setting first, in case time runs out
+    return first + [x for x in out if x not in first]
 
 
-def check_nearby(returns, base_return, skipped=0):
-    """returns: [(label, total_return)] of the variations that ran."""
+def check_nearby(returns, base_return, skipped=0, late=0):
+    """returns: [(label, total_return)] of the variations that ran; skipped = not allowed by the strategy, late = no time left."""
     name = "Works with nearby settings"
     why = "If a small change to a setting turns profit into loss, the original settings were probably lucky."
     if not returns:
-        if skipped:
+        if skipped or late:
             return _check("nearby_settings", name, "warn", "None of the nearby settings could be tested.", why, "nearby settings could not be tested")
         return _check("nearby_settings", name, "pass", "This strategy has no number settings to move, so there is nothing that could be fine-tuned to the past.", why)
     good = sum(r > 0 for _, r in returns)
@@ -197,7 +198,9 @@ def check_nearby(returns, base_return, skipped=0):
     text = (f"Each setting was moved about 20% down and up: {good} of {len(returns)} variations made money. "
             f"The original {_moved(base_return)}; the weakest variation ({worst[0]}) {_moved(worst[1])}.")
     if skipped:
-        text += f" {skipped} more could not be run."
+        text += f" {skipped} more did not fit this strategy's rules."
+    if late:
+        text += f" {late} more were left out to keep this check quick."
     status = "pass" if share >= 0.8 else "warn" if share >= 0.5 else "fail"
     return _check("nearby_settings", name, status, text, why, f"{f'only {good}' if good else 'none'} of {len(returns)} nearby settings made money")
 
@@ -363,10 +366,10 @@ def check_strategy(strategy, params=None, symbols=None, interval=None):
     doubled = run(start=start, end=end, settings={"cost_bps": 2 * cost})
     look = engine.lookahead_check(strategy, prices, params)
 
-    returns, skipped = [], 0
+    returns, skipped, late = [], 0, 0
     for label, p in nearby_settings(strategy.meta.get("params", {}), params):
         if time.perf_counter() - began > TIME_BUDGET:
-            skipped += 1
+            late += 1
             continue
         try:
             returns.append((label, _num(run(p, start=start, end=end)["metrics"].get("total_return")) or 0.0))
@@ -378,7 +381,7 @@ def check_strategy(strategy, params=None, symbols=None, interval=None):
     checks = [check_holdout(strategy.kind, before, after, split_text),
               check_enough_trades(n, days, interval),
               check_fees(base, doubled, cost),
-              check_nearby(returns, base["metrics"].get("total_return"), skipped),
+              check_nearby(returns, base["metrics"].get("total_return"), skipped, late),
               check_steady(base, interval),
               check_beats_holding(base, companies),
               check_luck(base),

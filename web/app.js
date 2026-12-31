@@ -139,6 +139,8 @@ function confirmBox({ title, text, action, danger }) {
     box.showModal();
   });
 }
+// Leaving a page counts as Cancel, for example with the browser's Back button.
+function closeDialogs() { for (const box of document.querySelectorAll('dialog[open]')) box.close(''); }
 // Runs a button's work: disables it, shows the wait text, reports a failure in plain words.
 async function busy(btn, text, work) {
   const label = btn.textContent;
@@ -287,6 +289,7 @@ const pineView = (pine) => pine
 
 /* ---------- login ---------- */
 async function showLogin() {
+  closeDialogs();
   renderId++;
   clearTimeout(pollTimer);
   let auth;
@@ -364,6 +367,7 @@ async function boot() {
 const seg = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
 
 async function route() {
+  closeDialogs();
   if (!$view?.isConnected) return;
   const id = ++renderId, alive = () => id === renderId;
   const [page = '', arg] = seg();
