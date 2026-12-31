@@ -94,6 +94,8 @@ def test_practice_account_and_signals(api):
 
 
 def test_chat_builds_saves_and_survives_restart(api, env):
+    if api.get("/api/auth").json()["setup_needed"]:          # so this test also works on its own
+        api.post("/api/setup", json={"password": "test-only-pw"})
     s = api.post("/api/chat").json()
     cid = s["chat_id"]
     s = api.post(f"/api/chat/{cid}/message", json={

@@ -20,6 +20,8 @@ def _var(o) -> str:
              "macd": "macd_line", "macd_signal": "macd_signal", "macd_hist": "macd_hist", "volume": "volume"}
     if k in fixed:
         return fixed[k]
+    if k == "num":
+        return "num"
     n = f"{o.get('n') or S.DEFAULT_N[k]:g}".replace(".", "_") + ("" if o.get("u") in (None, "bar") else o["u"][0])
     if k.startswith("bb_"):
         return {"bb_upper": "upper", "bb_lower": "lower", "bb_mid": "middle"}[k] + f"_band_{n}"
@@ -37,11 +39,6 @@ def _all_conditions(e):
             for rule in (e[side]["entry"], e[side]["exit"]):
                 for alt in rule or []:
                     yield from alt
-
-
-def _join(rule, say) -> str:
-    alts = [" AND ".join(say(c) for c in alt) for alt in rule]
-    return alts
 
 
 # ------------------------------------------------------------------ Python
@@ -214,7 +211,9 @@ def pine_code(spec) -> str:
     e, m = S.effective(spec), meta(spec)
     out = ["//@version=6", f"// {m['name']}. Written by the Strategy Lab chat. Use it on a {S.label(e['interval'])} chart."]
     out += [f"// {r}" for r in m["rules"]]
-    out.append(f'strategy("{m["name"]}", overlay=true, initial_capital={config.INITIAL_CASH:g}, commission_type=strategy.commission.percent, '
+    out.append(f"// TradingView trades whole shares only, so with ${config.INITIAL_CASH:,.0f} most trades would round to zero shares.")
+    out.append("// This script starts with $100,000 instead: compare percentages with the app, not dollars.")
+    out.append(f'strategy("{m["name"]}", overlay=true, initial_capital=100000, commission_type=strategy.commission.percent, '
                f"commission_value={FEE * 100:g}, default_qty_type=strategy.fixed, pyramiding=0)")
     out += ["", "// Settings"]
     for name, p in m["params"].items():
